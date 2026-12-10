@@ -20,13 +20,16 @@ npm install
 | `npm run build`     | Type-check, then build a static bundle into `dist/`.         |
 | `npm run preview`   | Serve the built `dist/` locally.                             |
 | `npm run typecheck` | Strict type-check only (`noImplicitAny` and friends are on). |
+| `npm run lint`      | Oxlint (no explicit `any`) and Steiger (FSD layer rules).    |
 | `npm test`          | Run the Vitest suite once (`npm run test:watch` to watch).   |
+
+Type-checking uses two configs. `tsconfig.app.json` covers `src/` with browser types only, so using `process` or `describe` there is a type error. `tsconfig.node.json` covers `vite.config.ts`, `vitest.setup.ts` and `*.test.tsx`.
 
 The bundle uses relative asset URLs, so `dist/` works from any static host and any sub-path, with no special headers and no proxy.
 
 ## Project structure
 
-The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers in `src/`, from top to bottom; a layer may import only from layers below it:
+The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers in `src/`, from top to bottom; a layer may import only from layers below it (`npm run lint` checks this):
 
 | Layer       | Holds                                                                    |
 | ----------- | ------------------------------------------------------------------------ |

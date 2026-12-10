@@ -1,0 +1,8 @@
+{
+  // Tooling and tests: Vite config, Vitest setup and test files.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"]
+  },
+  "include": ["vite.config.ts", "vitest.setup.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
+}
