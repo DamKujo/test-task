@@ -35,7 +35,7 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
 | `features/` | User actions, e.g. entering an Article, downloading Photos or the Video. |
 | `entities/` | Domain objects: Article, Product, Photo, Video.                          |
-| `shared/`   | Domain-agnostic code: config, UI kit, API clients (`shared/api/wb`).     |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). |
 
 Import across slices through each slice's `index.ts` using the `@/` alias (`@/pages/home`).
 
