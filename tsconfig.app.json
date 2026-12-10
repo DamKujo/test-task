@@ -1,0 +1,10 @@
+{
+  // Browser code: only Vite's client types. No Node globals (process, Buffer)
+  // and no test globals (describe, expect).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

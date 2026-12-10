@@ -1,8 +1,46 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# test_task
+# WB Media Downloader
 
-Created in [T3 Code](https://t3.codes).
+A static web app: enter a Wildberries Article and download that Product's Photos as a ZIP and its Video as an MP4. No backend and no proxy (see [ADR 0001](docs/adr/0001-product-data-from-cdn-not-wb-api.md)). Domain terms are in [GLOSSARY.md](GLOSSARY.md).
+
+Stack: Vite, React, TypeScript (strict), Mantine, TanStack Query, Vitest.
+
+## Getting started
+
+Requires Node.js 22.12+ or 24+.
+
+```sh
+npm install
+```
+
+| Command             | What it does                                                 |
+| ------------------- | ------------------------------------------------------------ |
+| `npm run dev`       | Start the dev server with hot reload.                        |
+| `npm run build`     | Type-check, then build a static bundle into `dist/`.         |
+| `npm run preview`   | Serve the built `dist/` locally.                             |
+| `npm run typecheck` | Strict type-check only (`noImplicitAny` and friends are on). |
+| `npm run lint`      | Oxlint (no explicit `any`) and Steiger (FSD layer rules).    |
+| `npm test`          | Run the Vitest suite once (`npm run test:watch` to watch).   |
+
+Type-checking uses two configs. `tsconfig.app.json` covers `src/` with browser types only, so using `process` or `describe` there is a type error. `tsconfig.node.json` covers `vite.config.ts`, `vitest.setup.ts` and `*.test.tsx`.
+
+The bundle uses relative asset URLs, so `dist/` works from any static host and any sub-path, with no special headers and no proxy.
+
+## Project structure
+
+The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers in `src/`, from top to bottom; a layer may import only from layers below it (`npm run lint` checks this):
+
+| Layer       | Holds                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| `app/`      | Entry point, providers (Mantine, TanStack Query), global styles.         |
+| `pages/`    | Full pages. Currently only `home`.                                       |
+| `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
+| `features/` | User actions, e.g. entering an Article, downloading Photos or the Video. |
+| `entities/` | Domain objects: Article, Product, Photo, Video.                          |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). |
+
+Import across slices through each slice's `index.ts` using the `@/` alias (`@/pages/home`).
 
 ## Future improvements
 
