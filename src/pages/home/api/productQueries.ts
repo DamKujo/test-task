@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { fetchProductData, fetchUpstreams, findPhotoHost, photoUrl } from '@/shared/api';
+import { fetchProductData, fetchUpstreams, findPhotoHost, photoUrl, ProductNotFoundError } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
 import type { Product } from '../model/product';
 
@@ -20,8 +20,9 @@ export function productQuery(article: ArticleId) {
     queryFn: async ({ client, signal }): Promise<Product> => {
       const upstreams = await client.ensureQueryData(upstreamsQuery);
       const photoHost = findPhotoHost(upstreams, article);
+      // No vol range covers this Article, so no Product can exist for it yet.
       if (photoHost === undefined) {
-        throw new Error(`No photo host serves Article ${article}`);
+        throw new ProductNotFoundError(article);
       }
 
       const data = await fetchProductData(photoHost, article, signal);

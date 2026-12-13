@@ -3,7 +3,7 @@ import { mapCard, type ProductData } from './card';
 import { UPSTREAMS_URL, parseUpstreams, type Upstreams } from './upstreams';
 import { cardUrl } from './urls';
 
-/** `card.json` answered 404: no Product has this Article. */
+/** No Product has this Article: no photo host serves it, or `card.json` answered 404. */
 export class ProductNotFoundError extends Error {
   constructor(readonly article: ArticleId) {
     super(`Product ${article} not found`);

@@ -75,7 +75,7 @@ Problems with `api.ts`:
 
 The app should parse defensively, for example with a schema that validates only the one map it uses.
 
-Origin `mediabasket_route_map` covers vol 0–33413, contiguous with no gaps (checked by script). The last entry is `{32646–33413 → basket-71}`. The highest product found was nm 2,400,000,021 (vol 24000 → basket-60). Products at nm 2.5e9–3.3e9 returned 404, so they don't exist yet. Every vol has a host.
+Origin `mediabasket_route_map` covers vol 0–33413, contiguous with no gaps (checked by script). The last entry is `{32646–33413 → basket-71}`. The highest product found was nm 2,400,000,021 (vol 24000 → basket-59). Products at nm 2.5e9–3.3e9 returned 404, so they don't exist yet. Every vol has a host.
 
 ### Which map and group
 
@@ -132,7 +132,7 @@ Hosts were resolved by the script from the live upstreams.
 | 150000000 | basket-10 | `{"photo_count":2}` (no video) | – | all 404 |
 | 1000000000 | basket-41 | `{"photo_count":3}` (no video) | – | – |
 | 1100000000 | basket-42* | `{"photo_count":7,"has_video":true}` | videonme-basket-11 | 200/404/… |
-| 2400000021 (>2^31) | basket-60 | `{"photo_count":6,"has_video":true}` | videonme-basket-10 (vol117) | 200/404/… |
+| 2400000021 (>2^31) | basket-59 | `{"photo_count":6,"has_video":true}` | videonme-basket-10 (vol117) | 200/404/… |
 | 900015554 | basket-39 | `{}` — no photos; `big/1.webp` → 404 | – | – |
 | 2500000000…3300000000 | basket-55…71 | card.json → **404** (product doesn't exist yet) | – | – |
 
