@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { fetchProductCard, fetchUpstreams, findPhotoHost, photoUrl } from '@/shared/api';
+import { fetchProductData, fetchUpstreams, findPhotoHost, photoUrl } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
 import type { Product } from '../model/product';
 
@@ -24,12 +24,12 @@ export function productQuery(article: ArticleId) {
         throw new Error(`No photo host serves Article ${article}`);
       }
 
-      const card = await fetchProductCard(photoHost, article, signal);
+      const data = await fetchProductData(photoHost, article, signal);
       return {
         article,
-        name: card.name,
-        hasVideo: card.hasVideo,
-        photos: Array.from({ length: card.photoCount }, (_, index) => ({
+        name: data.name,
+        hasVideo: data.hasVideo,
+        photos: Array.from({ length: data.photoCount }, (_, index) => ({
           number: index + 1,
           thumbnailUrl: photoUrl(photoHost, article, 'c246x328', index + 1),
         })),

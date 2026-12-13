@@ -1,7 +1,7 @@
 import { isRecord } from './isRecord';
 
 /** The Product data the app reads from `card.json`, in domain terms. */
-export interface ProductCard {
+export interface ProductData {
   readonly name: string;
   readonly photoCount: number;
   readonly hasVideo: boolean;
@@ -17,7 +17,7 @@ function isNumberList(value: unknown): value is number[] {
  * Maps `card.json`. A missing `media` or `photo_count` means 0 Photos; `has_video` is missing
  * (not `false`) when there is no Video; old Products have no `best_qualities_photos`.
  */
-export function mapCard(card: unknown): ProductCard {
+export function mapCard(card: unknown): ProductData {
   if (!isRecord(card) || typeof card['imt_name'] !== 'string') {
     throw new Error('card.json: imt_name is missing');
   }

@@ -6,7 +6,7 @@ const UPSTREAMS_URL = 'https://cdn.wbbasket.ru/api/v3/upstreams';
 const CARD_URL = 'https://basket-30.wbbasket.ru/vol6041/part604174/604174866/info/ru/card.json';
 
 // Trimmed from the recorded card.json of 604174866 (docs/research/wb-media-download.md, Q2).
-const jeansCard = {
+const jeansProductJson = {
   nm_id: 604174866,
   imt_name: 'Джинсы бананы широкие',
   media: {
@@ -33,7 +33,7 @@ function stubFetch(routes: Record<string, Route>) {
   return fetchMock;
 }
 
-const cardRequests = (fetchMock: ReturnType<typeof stubFetch>) =>
+const productDataRequests = (fetchMock: ReturnType<typeof stubFetch>) =>
   fetchMock.mock.calls.filter(([input]) => String(input) === CARD_URL).length;
 
 const input = () => screen.getByRole('textbox', { name: 'Артикул или ссылка на товар' });
@@ -54,7 +54,7 @@ describe('Article lookup', () => {
     ['a bare Article', '604174866'],
     ['a WB link', 'https://www.wildberries.ru/catalog/604174866/detail.aspx'],
   ])('opens the Photo modal for %s', async (_label, text) => {
-    stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansCard) });
+    stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansProductJson) });
     render(<App />);
 
     search(text);
@@ -84,7 +84,7 @@ describe('Article lookup', () => {
     expect(screen.queryByText('Введите артикул или ссылку на товар')).not.toBeInTheDocument();
   });
 
-  it('locks the input while searching', async () => {
+  it('shows a loader and locks the input while searching', async () => {
     let respond: (response: Response) => void = () => {};
     stubFetch({
       [UPSTREAMS_URL]: json(upstreamsSample),
@@ -95,7 +95,8 @@ describe('Article lookup', () => {
     search('604174866');
 
     await waitFor(() => expect(input()).toBeDisabled());
-    respond(new Response(JSON.stringify(jeansCard)));
+    expect(button()).toHaveAttribute('data-loading');
+    respond(new Response(JSON.stringify(jeansProductJson)));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(input()).toBeEnabled();
   });
@@ -129,7 +130,7 @@ describe('Article lookup', () => {
   });
 
   it('reopens the same Article within 5 minutes without refetching card.json', async () => {
-    const fetchMock = stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansCard) });
+    const fetchMock = stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansProductJson) });
     render(<App />);
 
     search('604174866');
@@ -138,11 +139,11 @@ describe('Article lookup', () => {
 
     search('604174866');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(cardRequests(fetchMock)).toBe(1);
+    expect(productDataRequests(fetchMock)).toBe(1);
   });
 
   it('refetches card.json after 5 minutes but reuses upstreams', async () => {
-    const fetchMock = stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansCard) });
+    const fetchMock = stubFetch({ [UPSTREAMS_URL]: json(upstreamsSample), [CARD_URL]: json(jeansProductJson) });
     render(<App />);
 
     search('604174866');
@@ -153,7 +154,7 @@ describe('Article lookup', () => {
     vi.spyOn(Date, 'now').mockReturnValue(later);
     search('604174866');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(cardRequests(fetchMock)).toBe(2);
+    expect(productDataRequests(fetchMock)).toBe(2);
     expect(fetchMock.mock.calls.filter(([url]) => String(url) === UPSTREAMS_URL)).toHaveLength(1);
   });
 });

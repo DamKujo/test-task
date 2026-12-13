@@ -1,5 +1,6 @@
 import type { ArticleId } from '@/shared/lib/article';
 import { isRecord } from './isRecord';
+import { photoVol } from './urls';
 
 interface HostRange {
   readonly from: number;
@@ -52,11 +53,6 @@ export function parseUpstreams(response: unknown): Upstreams {
     throw new Error('upstreams: the origin group is missing');
   }
   return { photoHosts: parseRangeMap(response['origin'], 'mediabasket_route_map') };
-}
-
-/** The vol of an Article in the photo basket layout. */
-export function photoVol(article: ArticleId): number {
-  return Math.floor(article / 1e5);
 }
 
 /** The host serving the Article's Photos and `card.json`, or `undefined` when no range covers it. */

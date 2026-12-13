@@ -1,5 +1,5 @@
 import type { ArticleId } from '@/shared/lib/article';
-import { mapCard, type ProductCard } from './card';
+import { mapCard, type ProductData } from './card';
 import { UPSTREAMS_URL, parseUpstreams, type Upstreams } from './upstreams';
 import { cardUrl } from './urls';
 
@@ -28,11 +28,11 @@ export async function fetchUpstreams(signal?: AbortSignal): Promise<Upstreams> {
   return parseUpstreams(await response.json());
 }
 
-export async function fetchProductCard(
+export async function fetchProductData(
   photoHost: string,
   article: ArticleId,
   signal?: AbortSignal,
-): Promise<ProductCard> {
+): Promise<ProductData> {
   const response = await get(cardUrl(photoHost, article), signal);
   if (response.status === 404) {
     throw new ProductNotFoundError(article);

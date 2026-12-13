@@ -4,10 +4,10 @@ import type { Product } from './product';
 import { ProductNotFoundError } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
 
-class NoMediaError extends Error {
+class NothingToDownloadError extends Error {
   constructor() {
     super('The Product has no Photos and no Video');
-    this.name = 'NoMediaError';
+    this.name = 'NothingToDownloadError';
   }
 }
 
@@ -19,7 +19,7 @@ export function useProductLookup(onFound: (product: Product) => void) {
     mutationFn: async (article: ArticleId) => {
       const product = await queryClient.fetchQuery(productQuery(article));
       if (product.photos.length === 0 && !product.hasVideo) {
-        throw new NoMediaError();
+        throw new NothingToDownloadError();
       }
       return product;
     },
@@ -31,7 +31,7 @@ export function lookupErrorMessage(error: Error): string {
   if (error instanceof ProductNotFoundError) {
     return `Товар с артикулом ${error.article} не найден`;
   }
-  if (error instanceof NoMediaError) {
+  if (error instanceof NothingToDownloadError) {
     return 'У товара нет фото и видео';
   }
   return 'Не удалось загрузить данные, попробуйте ещё раз';
