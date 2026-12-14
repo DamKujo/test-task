@@ -4,6 +4,10 @@ import { findPhotoHost, findVideoHost, parseUpstreams } from './upstreams';
 
 const article = (value: number) => value as ArticleId;
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('findPhotoHost with the recorded upstreams', () => {
   const upstreams = parseUpstreams(upstreamsSample);
 
@@ -122,16 +126,44 @@ describe('parseUpstreams', () => {
     ['a range entry without hosts', [{ method: 'range' }]],
     ['a range host without bounds', [{ method: 'range', hosts: [{ host: 'videonme-basket-01.wbbasket.ru' }] }]],
     ['a range host without a name', [{ method: 'range', hosts: [{ vol_range_from: 0, vol_range_to: 143 }] }]],
-    [
-      'one invalid host among valid ones',
-      [{ method: 'range', hosts: [...videoMap.hosts, { host: 'videonme-basket-02.wbbasket.ru' }] }],
-    ],
-  ])('keeps Photo lookups working and finds no Video host when the Video map is %s', (_label, brokenVideoMap) => {
+  ])('keeps Photo lookups working, finds no Video host and warns when the Video map is %s', (_label, brokenVideoMap) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
     const upstreams = parseUpstreams({
       origin: { mediabasket_route_map: [photoMap], videonme_route_map: brokenVideoMap },
     });
 
     expect(findPhotoHost(upstreams, article(1))).toBe('basket-01.wbbasket.ru');
     expect(findVideoHost(upstreams, article(1))).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^upstreams: origin\.videonme_route_map /));
+  });
+
+  it('skips only the invalid Video host, keeps the valid ones and warns why', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const videoHost = (from: number, to: number, host: string) => ({ vol_range_from: from, vol_range_to: to, host });
+
+    const upstreams = parseUpstreams({
+      origin: {
+        mediabasket_route_map: [photoMap],
+        videonme_route_map: [
+          { method: 'range' },
+          {
+            method: 'range',
+            hosts: [
+              videoHost(0, 11, 'videonme-basket-01.wbbasket.ru'),
+              { vol_range_from: 12, host: 'videonme-basket-02.wbbasket.ru' },
+              videoHost(24, 35, 'videonme-basket-03.wbbasket.ru'),
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(findVideoHost(upstreams, article(0))).toBe('videonme-basket-01.wbbasket.ru');
+    expect(findVideoHost(upstreams, article(12))).toBeUndefined();
+    expect(findVideoHost(upstreams, article(24))).toBe('videonme-basket-03.wbbasket.ru');
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('a range entry without hosts'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"host":"videonme-basket-02.wbbasket.ru"'));
   });
 });

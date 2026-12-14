@@ -36,10 +36,19 @@ vi.mock('mux.js/lib/mp4/transmuxer', () => ({
   },
 }));
 
+// Same attempts, but no real backoff between them, so the retry tests take no wall-clock time.
+// withRetries' own tests cover the delays with fake timers.
+vi.mock('@/shared/lib/retry', async (importOriginal) => {
+  const retry = await importOriginal<typeof import('@/shared/lib/retry')>();
+  return {
+    ...retry,
+    withRetries: <T,>(attempt: () => Promise<T>, signal: AbortSignal) =>
+      retry.withRetries(attempt, signal, retry.RETRY_DELAYS_MS.map(() => 0)),
+  };
+});
+
 const NO_VIDEO_DATA_URL = 'https://basket-10.wbbasket.ru/vol1500/part150000/150000000/info/ru/card.json';
 const VIDEO_BASE = 'https://videonme-basket-10.wbbasket.ru/vol114/part60417/604174866/hls';
-// Failing requests are retried after 300 ms and then 1 s.
-const RETRIES_DONE = { timeout: 3000 };
 
 const playlist = (...segments: string[]) =>
   `#EXTM3U\n#EXT-X-TARGETDURATION:5\n${segments.map((name) => `#EXTINF:2.5\n${name}\n`).join('')}#EXT-X-ENDLIST\n`;
@@ -97,6 +106,18 @@ async function openModal(text: string) {
 const videoButton = (modal: HTMLElement) => within(modal).getByRole('button', { name: 'Скачать видео' });
 const progressBar = (modal: HTMLElement) => within(modal).queryByRole('progressbar');
 
+/** Starts a one-segment download in a visible tab whose frames never run. */
+async function startVideoDownloadWithoutFrames() {
+  const frames = vi.fn(() => 0);
+  vi.stubGlobal('requestAnimationFrame', frames);
+  const started = await startVideoDownload({
+    [`${VIDEO_BASE}/1440p/index.m3u8`]: text(playlist('1.ts')),
+    [`${VIDEO_BASE}/1440p/1.ts`]: bytes(3),
+  });
+  await waitFor(() => expect(frames).toHaveBeenCalled());
+  return started;
+}
+
 async function startVideoDownload(routes: Record<string, Route>) {
   const fetchMock = stubFetch({ ...jeansRoutes(), ...routes });
   const saves = captureSaves();
@@ -151,6 +172,8 @@ describe('Video download button', () => {
 
     const modal = await openModal('604174866');
 
+    // Mantine names the dialog only once its title has mounted, so wait for the name.
+    expect(await screen.findByRole('dialog', { name: 'Скачать видео: Только видео' })).toBe(modal);
     expect(within(modal).getByText('У товара нет фото')).toBeInTheDocument();
     expect(within(modal).queryAllByRole('img')).toHaveLength(0);
     expect(within(modal).queryByRole('checkbox', { name: 'Выбрать все' })).not.toBeInTheDocument();
@@ -191,8 +214,31 @@ describe('Video download', () => {
     ]);
   });
 
+  it('falls back at once, without retrying, on any 4xx', async () => {
+    const { fetchMock, saves } = await startVideoDownload({
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: status(403),
+      [`${VIDEO_BASE}/1080p/index.m3u8`]: status(410),
+      [`${VIDEO_BASE}/720p/index.m3u8`]: text(playlist('1.ts')),
+      [`${VIDEO_BASE}/720p/1.ts`]: bytes(7),
+    });
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(requestedUrls(fetchMock).filter((url) => url.endsWith('.m3u8'))).toEqual([
+      `${VIDEO_BASE}/1440p/index.m3u8`,
+      `${VIDEO_BASE}/1080p/index.m3u8`,
+      `${VIDEO_BASE}/720p/index.m3u8`,
+    ]);
+  });
+
   it.each([
-    ['no playlist answers 200', {}],
+    ['every quality answers 404', {}],
+    [
+      'every quality answers some 4xx',
+      {
+        [`${VIDEO_BASE}/1440p/index.m3u8`]: status(403),
+        [`${VIDEO_BASE}/1080p/index.m3u8`]: status(410),
+      },
+    ],
     [
       'the playlist is encrypted',
       { [`${VIDEO_BASE}/1440p/index.m3u8`]: text('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:2\n1.ts\n') },
@@ -223,6 +269,7 @@ describe('Video download', () => {
   });
 
   it('shows «Видео недоступно» for a broken Video map, which does not break the Photo lookup', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { origin } = upstreamsSample;
     const { saves, modal } = await startVideoDownload({
       [UPSTREAMS_URL]: json({ ...upstreamsSample, origin: { ...origin, videonme_route_map: 'broken' } }),
@@ -236,32 +283,55 @@ describe('Video download', () => {
   it.each([
     ['a network error', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['a 503', status(503)],
-  ])('retries the playlist after %s instead of falling back', async (_label, failure: Route) => {
+  ])('retries the playlist after %s before falling back', async (_label, failure: Route) => {
     let attempts = 0;
     const { fetchMock, saves } = await startVideoDownload({
       [`${VIDEO_BASE}/1440p/index.m3u8`]: (init) => (++attempts < 3 ? failure(init) : text(playlist('1.ts'))()),
       [`${VIDEO_BASE}/1440p/1.ts`]: bytes(5),
     });
 
-    await waitFor(() => expect(saves).toHaveLength(1), RETRIES_DONE);
+    await waitFor(() => expect(saves).toHaveLength(1));
     expect(attempts).toBe(3);
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(0);
   });
 
-  it('shows «Не удалось скачать видео», not «Видео недоступно», when the playlist keeps failing', async () => {
-    const { fetchMock, saves, modal } = await startVideoDownload({
-      [`${VIDEO_BASE}/1440p/index.m3u8`]: status(503),
-      [`${VIDEO_BASE}/1080p/index.m3u8`]: status(404),
-      [`${VIDEO_BASE}/720p/index.m3u8`]: status(404),
+  it('falls back to the next quality when the playlist keeps failing', async () => {
+    const { fetchMock, saves } = await startVideoDownload({
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: () => Promise.reject(new TypeError('Failed to fetch')),
+      [`${VIDEO_BASE}/1080p/index.m3u8`]: text(playlist('1.ts')),
+      [`${VIDEO_BASE}/1080p/1.ts`]: bytes(8),
     });
 
-    expect(await within(modal).findByRole('alert', {}, RETRIES_DONE)).toHaveTextContent('Не удалось скачать видео');
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 8]);
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/index.m3u8`)).toBe(3);
-    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(0);
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(1);
+  });
+
+  it.each([
+    ['1440p kept failing with 5xx', { [`${VIDEO_BASE}/1440p/index.m3u8`]: status(503) }],
+    [
+      'every quality kept failing',
+      {
+        [`${VIDEO_BASE}/1440p/index.m3u8`]: status(503),
+        [`${VIDEO_BASE}/1080p/index.m3u8`]: status(500),
+        [`${VIDEO_BASE}/720p/index.m3u8`]: () => Promise.reject(new TypeError('Failed to fetch')),
+      },
+    ],
+  ])('shows «Не удалось скачать видео», not «Видео недоступно», when %s', async (_label, routes: Record<string, Route>) => {
+    const { fetchMock, saves, modal } = await startVideoDownload({
+      [`${VIDEO_BASE}/1080p/index.m3u8`]: status(404),
+      [`${VIDEO_BASE}/720p/index.m3u8`]: status(404),
+      ...routes,
+    });
+
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('Не удалось скачать видео');
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/index.m3u8`)).toBe(3);
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/720p/index.m3u8`)).toBeGreaterThan(0);
     expect(saves).toHaveLength(0);
   });
 
-  it('still converts and saves in a hidden tab, where frames never run', async () => {
+  it('waits for a frame before converting in a visible tab, however long it takes', async () => {
     stubFetch({
       ...jeansRoutes(),
       [`${VIDEO_BASE}/1440p/index.m3u8`]: text(playlist('1.ts')),
@@ -269,14 +339,51 @@ describe('Video download', () => {
     });
     const saves = captureSaves();
     const modal = await openModal('604174866');
-    // A hidden tab: requestAnimationFrame callbacks are never called.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+
+    fireEvent.click(videoButton(modal));
+
+    await waitFor(() => expect(frames).toHaveLength(1));
+    // Longer than any fallback timer would wait.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(saves).toHaveLength(0);
+    expect(progressBar(modal)).toHaveAttribute('data-striped');
+
+    frames[0]?.(performance.now());
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(transmuxer.progressBarWhileConverting).toHaveAttribute('data-striped');
+  });
+
+  it('goes on without the frame when the tab is hidden while waiting for it', async () => {
+    const { saves } = await startVideoDownloadWithoutFrames();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saves).toHaveLength(0);
+
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 3]);
+  });
+
+  it('still converts and saves in a hidden tab, where frames never run', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    stubFetch({
+      ...jeansRoutes(),
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: text(playlist('1.ts')),
+      [`${VIDEO_BASE}/1440p/1.ts`]: bytes(3),
+    });
+    const saves = captureSaves();
+    const modal = await openModal('604174866');
+    // Hidden tabs never run frames, so the app must not wait for one.
     const requestAnimationFrame = vi.fn(() => 0);
     vi.stubGlobal('requestAnimationFrame', requestAnimationFrame);
 
     fireEvent.click(videoButton(modal));
 
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(requestAnimationFrame).toHaveBeenCalled();
+    expect(requestAnimationFrame).not.toHaveBeenCalled();
     expect(await savedBytes(saves[0]?.blob)).toEqual([0, 3]);
   });
 
@@ -288,7 +395,7 @@ describe('Video download', () => {
         ++attempts < 3 ? new Response('', { status: 500 }) : new Response(new Uint8Array([5])),
     });
 
-    await waitFor(() => expect(saves).toHaveLength(1), RETRIES_DONE);
+    await waitFor(() => expect(saves).toHaveLength(1));
     expect(attempts).toBe(3);
   });
 
@@ -299,7 +406,7 @@ describe('Video download', () => {
       [`${VIDEO_BASE}/1440p/2.ts`]: bytes(2),
     });
 
-    expect(await within(modal).findByRole('alert', {}, RETRIES_DONE)).toHaveTextContent('Не удалось скачать видео');
+    expect(await within(modal).findByRole('alert', {})).toHaveTextContent('Не удалось скачать видео');
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/1.ts`)).toBe(3);
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/2.ts`)).toBe(0);
     expect(saves).toHaveLength(0);

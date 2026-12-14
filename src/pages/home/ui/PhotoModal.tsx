@@ -31,7 +31,8 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
     <Modal
       opened={opened}
       onClose={handleClose}
-      title={`Скачать фото: ${product.name}`}
+      // A Product without Photos is opened only for its Video, so the title names that instead.
+      title={`${hasPhotos ? 'Скачать фото' : 'Скачать видео'}: ${product.name}`}
       size="xl"
       styles={{
         // Long Product names wrap instead of being cut off.

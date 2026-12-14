@@ -5,21 +5,34 @@ import type { ArticleId } from '@/shared/lib/article';
 import type { DownloadTask } from '@/shared/lib/download';
 import { transmuxToMp4 } from '@/shared/lib/mp4';
 
-/** How long to wait for a frame before going on anyway: hidden tabs don't run frames at all. */
-const PAINT_TIMEOUT_MS = 100;
-
 /**
  * Resolves once the browser has had the chance to paint, so UI updated just before is visible
  * during blocking work. `requestAnimationFrame` runs right before a paint, and the timeout queued
- * from it runs after that paint. Hidden tabs pause frames, so a plain timeout settles it there.
+ * from it runs after that paint. A visible tab always waits for that frame, however slow. Hidden
+ * tabs pause frames and paint nothing, so a hidden tab (or one hidden while waiting) goes on
+ * without one.
  */
 function afterNextPaint(): Promise<void> {
   return new Promise((resolve) => {
-    const fallback = setTimeout(resolve, PAINT_TIMEOUT_MS);
-    requestAnimationFrame(() => {
-      clearTimeout(fallback);
+    if (document.hidden) {
       setTimeout(resolve);
-    });
+      return;
+    }
+    let settled = false;
+    const settle = () => {
+      if (!settled) {
+        settled = true;
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        setTimeout(resolve);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        settle();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    requestAnimationFrame(settle);
   });
 }
 

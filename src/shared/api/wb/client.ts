@@ -49,33 +49,53 @@ export async function fetchProductData(
 }
 
 /**
- * The Video's playlist in the best quality that answers 200. Only a 404 means "no playlist in this
- * quality" and moves on to the next one. Anything else (a network error, a 5xx) may be transient,
- * so it is retried like a segment, and fails the download if it keeps failing.
+ * The Video's playlist in the best quality that answers 200.
+ *
+ * - A 4xx (or any other non-200 below 500) means "no playlist in this quality": the next quality
+ *   is tried at once.
+ * - A network error or a 5xx may be transient, so it is retried like a segment; if it keeps
+ *   failing, the next quality is tried.
+ *
+ * When no quality answers 200, it is «Видео недоступно» only if every quality answered 4xx. If any
+ * kept failing transiently, the Video may well exist, so that failure is rethrown instead.
  */
 export async function fetchVideoPlaylist(
   videoHost: string,
   article: ArticleId,
   signal: AbortSignal,
 ): Promise<VideoPlaylist> {
+  let transientFailure: { error: unknown } | undefined;
   for (const quality of VIDEO_QUALITIES) {
     const url = videoPlaylistUrl(videoHost, article, quality);
-    const text = await withRetries(async () => {
-      const response = await get(url, signal);
-      if (response.status === 404) {
-        return null;
-      }
-      if (response.status !== 200) {
-        throw unexpectedStatus(response);
-      }
-      return response.text();
-    }, signal);
+    let text: string | null;
+    try {
+      text = await withRetries(() => fetchPlaylistText(url, signal), signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      transientFailure = { error };
+      continue;
+    }
     if (text !== null) {
       // Outside the retries: an unsupported playlist stays unsupported.
       return parsePlaylist(text, url);
     }
   }
+  if (transientFailure) {
+    throw transientFailure.error;
+  }
   throw new VideoUnavailableError(`no playlist of ${article} was found`);
+}
+
+/** The playlist's text, or `null` when this quality has none. Rejects on a network error or a 5xx. */
+async function fetchPlaylistText(url: string, signal: AbortSignal): Promise<string | null> {
+  const response = await get(url, signal);
+  if (response.status === 200) {
+    return response.text();
+  }
+  if (response.status >= 500) {
+    throw unexpectedStatus(response);
+  }
+  return null;
 }
 
 /**
