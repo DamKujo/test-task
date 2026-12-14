@@ -33,8 +33,6 @@ declare module 'mux.js/lib/tools/mp4-inspector' {
     readonly timescale?: number;
     /** `mvhd`, `tkhd`, `mdhd`: the low 32 bits for version 1 boxes. */
     readonly duration?: number;
-    /** `tkhd`. */
-    readonly trackId?: number;
     /** `hdlr`: `vide` or `soun`. */
     readonly handlerType?: string;
   }

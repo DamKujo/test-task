@@ -1,6 +1,6 @@
-const BOX_HEADER = 8;
+const BOX_HEADER_SIZE = 8;
 /** `version` (1 byte) and `flags` (3 bytes) that open every full box. */
-const FULL_BOX_HEADER = 4;
+const FULL_BOX_HEADER_SIZE = 4;
 const MAX_UINT32 = 0xffffffff;
 
 interface Box {
@@ -14,7 +14,7 @@ interface Box {
 function boxesIn(view: DataView, from: number, to: number): Box[] {
   const boxes: Box[] = [];
   let offset = from;
-  while (offset + BOX_HEADER <= to) {
+  while (offset + BOX_HEADER_SIZE <= to) {
     const size32 = view.getUint32(offset);
     const type = String.fromCharCode(
       view.getUint8(offset + 4),
@@ -22,7 +22,7 @@ function boxesIn(view: DataView, from: number, to: number): Box[] {
       view.getUint8(offset + 6),
       view.getUint8(offset + 7),
     );
-    let start = offset + BOX_HEADER;
+    let start = offset + BOX_HEADER_SIZE;
     let size: number;
     if (size32 === 0) {
       // The box runs to the end of its parent.
@@ -49,21 +49,27 @@ function boxesIn(view: DataView, from: number, to: number): Box[] {
 const childrenOf = (view: DataView, box: Box) => boxesIn(view, box.start, box.end);
 
 /**
- * Writes `ticks` into the duration field of a full box whose version-0 duration sits at
- * `offset0` after the version and flags, and version-1 duration at `offset1`. A version-0
+ * Writes `ticks` into the duration field of a full box, which sits `v0DurationOffset` bytes after
+ * the version and flags in a version-0 box and `v1DurationOffset` in a version-1 box. A version-0
  * field has 32 bits, so a duration too long for it is left as is.
  */
-function writeDuration(view: DataView, box: Box, offset0: number, offset1: number, ticks: number): void {
+function writeDuration(
+  view: DataView,
+  box: Box,
+  v0DurationOffset: number,
+  v1DurationOffset: number,
+  ticks: number,
+): void {
   if (view.getUint8(box.start) === 1) {
-    view.setBigUint64(box.start + FULL_BOX_HEADER + offset1, BigInt(ticks));
+    view.setBigUint64(box.start + FULL_BOX_HEADER_SIZE + v1DurationOffset, BigInt(ticks));
   } else if (ticks < MAX_UINT32) {
-    view.setUint32(box.start + FULL_BOX_HEADER + offset0, ticks);
+    view.setUint32(box.start + FULL_BOX_HEADER_SIZE + v0DurationOffset, ticks);
   }
 }
 
 /** `mvhd` and `mdhd` share their layout up to the duration: times, then the timescale, then the duration. */
 const timescaleOf = (view: DataView, box: Box) =>
-  view.getUint32(box.start + FULL_BOX_HEADER + (view.getUint8(box.start) === 1 ? 16 : 8));
+  view.getUint32(box.start + FULL_BOX_HEADER_SIZE + (view.getUint8(box.start) === 1 ? 16 : 8));
 
 const toTicks = (seconds: number, timescale: number) => Math.round(seconds * timescale);
 
@@ -83,15 +89,15 @@ export function patchDuration(initSegment: Uint8Array<ArrayBuffer>, seconds: num
     if (mvhd === undefined) {
       continue;
     }
-    const movieTimescale = timescaleOf(view, mvhd);
+    const movieTicks = toTicks(seconds, timescaleOf(view, mvhd));
     // Version 0: creation (4), modification (4), timescale (4), duration. Version 1: 8, 8, 4, duration.
-    writeDuration(view, mvhd, 12, 20, toTicks(seconds, movieTimescale));
+    writeDuration(view, mvhd, 12, 20, movieTicks);
 
     for (const trak of moovChildren.filter((box) => box.type === 'trak')) {
       const trakChildren = childrenOf(view, trak);
       for (const tkhd of trakChildren.filter((box) => box.type === 'tkhd')) {
         // Version 0: creation (4), modification (4), track ID (4), reserved (4), duration. Version 1: 8, 8, 4, 4.
-        writeDuration(view, tkhd, 16, 24, toTicks(seconds, movieTimescale));
+        writeDuration(view, tkhd, 16, 24, movieTicks);
       }
       for (const mdia of trakChildren.filter((box) => box.type === 'mdia')) {
         for (const mdhd of childrenOf(view, mdia).filter((box) => box.type === 'mdhd')) {

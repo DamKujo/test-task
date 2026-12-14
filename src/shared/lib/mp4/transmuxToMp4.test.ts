@@ -8,7 +8,8 @@ import { transmuxToMp4 } from './transmuxToMp4';
 // `without-audio`: Article 12345678, 1440p/1.ts (H.264 810×1080 only).
 const recorded = (name: string) => new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', `${name}.mpegts`)));
 
-// The #EXTINF sum of 604174866's playlist: 4.433 + 2.6 + 2.866 + 1.533.
+// Any length will do, as the patch writes what it is given: this one is the #EXTINF sum of
+// Article 604174866's playlist (4.433 + 2.6 + 2.866 + 1.533).
 const DURATION = 11.432;
 
 const findAll = (boxes: readonly InspectedBox[], type: string): InspectedBox[] =>

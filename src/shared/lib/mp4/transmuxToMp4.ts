@@ -3,8 +3,8 @@ import { patchDuration } from './patchDuration';
 
 /**
  * Remuxes MPEG-TS segments (H.264, with or without AAC audio) into one fragmented MP4 on the main thread.
- * mux.js marks the duration "unknown", so `durationSeconds` (the playlist's `#EXTINF` sum) is written
- * into the MP4's headers for desktop players; browsers take the length from the fragments either way.
+ * mux.js marks the duration "unknown", so `durationSeconds`, the total length, is written into the
+ * MP4's headers for desktop players; browsers take the length from the fragments either way.
  */
 export function transmuxToMp4(segments: readonly Uint8Array[], durationSeconds: number): Blob {
   const transmuxer = new Transmuxer({ remux: true });
