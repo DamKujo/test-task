@@ -53,4 +53,5 @@ Ideas discussed while designing the app and deliberately left out of the first v
 - **Limit parallel photo downloads** (e.g. at most 6 at a time) to be gentle on the CDN and the browser.
 - **Product summary on the page** (name, first Photo as a thumbnail) before opening the modal.
 - **Web Worker** for video conversion and zipping, if profiling ever shows UI jank.
+- **Stream segments into mux.js** as they arrive (push each one, then only `flush()` when converting) instead of holding every segment until the end. That would cut peak memory from roughly 3–4× the Video size and spread the parsing out over the download.
 - **Geo-CDN hosts** (`recommend` group in upstreams) once their host-selection rule is known.

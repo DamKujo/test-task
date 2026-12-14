@@ -201,6 +201,14 @@ describe('Video download', () => {
       'the playlist has fMP4 segments',
       { [`${VIDEO_BASE}/1440p/index.m3u8`]: text('#EXTM3U\n#EXT-X-MAP:URI="i.mp4"\n#EXTINF:2\n1.m4s\n') },
     ],
+    [
+      'the playlist has byte-range segments',
+      { [`${VIDEO_BASE}/1440p/index.m3u8`]: text('#EXTM3U\n#EXTINF:2\n#EXT-X-BYTERANGE:1000@0\nall.ts\n') },
+    ],
+    [
+      'the playlist has a discontinuity',
+      { [`${VIDEO_BASE}/1440p/index.m3u8`]: text(playlist('1.ts', '2.ts').replace('#EXTINF', '#EXT-X-DISCONTINUITY\n#EXTINF')) },
+    ],
   ])('shows «Видео недоступно» when %s', async (_label, routes: Record<string, Route>) => {
     const { saves, modal } = await startVideoDownload({
       [`${VIDEO_BASE}/1440p/index.m3u8`]: status(404),
@@ -212,6 +220,64 @@ describe('Video download', () => {
     expect(await within(modal).findByRole('alert')).toHaveTextContent('Видео недоступно');
     expect(saves).toHaveLength(0);
     expect(videoButton(modal)).toBeEnabled();
+  });
+
+  it('shows «Видео недоступно» for a broken Video map, which does not break the Photo lookup', async () => {
+    const { origin } = upstreamsSample;
+    const { saves, modal } = await startVideoDownload({
+      [UPSTREAMS_URL]: json({ ...upstreamsSample, origin: { ...origin, videonme_route_map: 'broken' } }),
+    });
+
+    expect(within(modal).getAllByRole('img')).toHaveLength(jeansProductJson.media.photo_count);
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('Видео недоступно');
+    expect(saves).toHaveLength(0);
+  });
+
+  it.each([
+    ['a network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 503', status(503)],
+  ])('retries the playlist after %s instead of falling back', async (_label, failure: Route) => {
+    let attempts = 0;
+    const { fetchMock, saves } = await startVideoDownload({
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: (init) => (++attempts < 3 ? failure(init) : text(playlist('1.ts'))()),
+      [`${VIDEO_BASE}/1440p/1.ts`]: bytes(5),
+    });
+
+    await waitFor(() => expect(saves).toHaveLength(1), RETRIES_DONE);
+    expect(attempts).toBe(3);
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(0);
+  });
+
+  it('shows «Не удалось скачать видео», not «Видео недоступно», when the playlist keeps failing', async () => {
+    const { fetchMock, saves, modal } = await startVideoDownload({
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: status(503),
+      [`${VIDEO_BASE}/1080p/index.m3u8`]: status(404),
+      [`${VIDEO_BASE}/720p/index.m3u8`]: status(404),
+    });
+
+    expect(await within(modal).findByRole('alert', {}, RETRIES_DONE)).toHaveTextContent('Не удалось скачать видео');
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/index.m3u8`)).toBe(3);
+    expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(0);
+    expect(saves).toHaveLength(0);
+  });
+
+  it('still converts and saves in a hidden tab, where frames never run', async () => {
+    stubFetch({
+      ...jeansRoutes(),
+      [`${VIDEO_BASE}/1440p/index.m3u8`]: text(playlist('1.ts')),
+      [`${VIDEO_BASE}/1440p/1.ts`]: bytes(3),
+    });
+    const saves = captureSaves();
+    const modal = await openModal('604174866');
+    // A hidden tab: requestAnimationFrame callbacks are never called.
+    const requestAnimationFrame = vi.fn(() => 0);
+    vi.stubGlobal('requestAnimationFrame', requestAnimationFrame);
+
+    fireEvent.click(videoButton(modal));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(requestAnimationFrame).toHaveBeenCalled();
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 3]);
   });
 
   it('retries a failing segment twice', async () => {

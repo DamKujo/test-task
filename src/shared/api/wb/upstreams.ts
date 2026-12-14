@@ -12,7 +12,7 @@ interface HostRange {
 export interface Upstreams {
   /** `origin.mediabasket_route_map`: hosts for Photos and `card.json`, keyed by `floor(article / 1e5)`. */
   readonly photoHosts: readonly HostRange[];
-  /** `origin.videonme_route_map`: hosts for Videos, keyed by `article % 144`. */
+  /** `origin.videonme_route_map`: hosts for Videos, keyed by `article % 144`. Empty when that map is missing or invalid. */
   readonly videoHosts: readonly HostRange[];
 }
 
@@ -56,8 +56,20 @@ export function parseUpstreams(response: unknown): Upstreams {
   }
   return {
     photoHosts: parseRangeMap(response['origin'], 'mediabasket_route_map'),
-    videoHosts: parseRangeMap(response['origin'], 'videonme_route_map'),
+    videoHosts: parseVideoMap(response['origin']),
   };
+}
+
+/**
+ * Only the Video download needs this map, so a missing or invalid one must not break Photo
+ * lookups: it serves no Video at all, and the Video download reports «Видео недоступно».
+ */
+function parseVideoMap(origin: Record<string, unknown>): HostRange[] {
+  try {
+    return parseRangeMap(origin, 'videonme_route_map');
+  } catch {
+    return [];
+  }
 }
 
 function findHost(ranges: readonly HostRange[], vol: number): string | undefined {

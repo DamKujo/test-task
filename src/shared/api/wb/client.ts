@@ -48,20 +48,34 @@ export async function fetchProductData(
   return mapCard(await response.json());
 }
 
-/** The Video's playlist in the best quality that answers 200. */
+/**
+ * The Video's playlist in the best quality that answers 200. Only a 404 means "no playlist in this
+ * quality" and moves on to the next one. Anything else (a network error, a 5xx) may be transient,
+ * so it is retried like a segment, and fails the download if it keeps failing.
+ */
 export async function fetchVideoPlaylist(
   videoHost: string,
   article: ArticleId,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<VideoPlaylist> {
   for (const quality of VIDEO_QUALITIES) {
     const url = videoPlaylistUrl(videoHost, article, quality);
-    const response = await get(url, signal);
-    if (response.status === 200) {
-      return parsePlaylist(await response.text(), url);
+    const text = await withRetries(async () => {
+      const response = await get(url, signal);
+      if (response.status === 404) {
+        return null;
+      }
+      if (response.status !== 200) {
+        throw unexpectedStatus(response);
+      }
+      return response.text();
+    }, signal);
+    if (text !== null) {
+      // Outside the retries: an unsupported playlist stays unsupported.
+      return parsePlaylist(text, url);
     }
   }
-  throw new VideoUnavailableError(`no playlist of ${article} answered 200`);
+  throw new VideoUnavailableError(`no playlist of ${article} was found`);
 }
 
 /**

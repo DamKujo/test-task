@@ -18,8 +18,10 @@ export interface VideoPlaylist {
 }
 
 /**
- * Parses an HLS media playlist. Only unencrypted MPEG-TS is supported, so `#EXT-X-KEY` (encryption)
- * and `#EXT-X-MAP` (fMP4/CMAF segments) are rejected. Segment URIs are resolved against `playlistUrl`.
+ * Parses an HLS media playlist. Only whole, continuous, unencrypted MPEG-TS segments are supported,
+ * so `#EXT-X-KEY` (encryption), `#EXT-X-MAP` (fMP4/CMAF segments), `#EXT-X-BYTERANGE` (byte ranges
+ * of one file) and `#EXT-X-DISCONTINUITY` (restarting timestamps) are rejected rather than turned
+ * into a broken MP4. Segment URIs are resolved against `playlistUrl`.
  */
 export function parsePlaylist(text: string, playlistUrl: string): VideoPlaylist {
   const lines = text
@@ -39,6 +41,15 @@ export function parsePlaylist(text: string, playlistUrl: string): VideoPlaylist 
     }
     if (line.startsWith('#EXT-X-MAP')) {
       throw new VideoUnavailableError('the playlist has fMP4 segments');
+    }
+    if (line.startsWith('#EXT-X-BYTERANGE')) {
+      // Segments would be byte ranges of one file, and the app sends no `Range` header.
+      throw new VideoUnavailableError('the playlist has byte-range segments');
+    }
+    // Exact match: `#EXT-X-DISCONTINUITY-SEQUENCE` alone is harmless.
+    if (line === '#EXT-X-DISCONTINUITY') {
+      // One transmuxer can't join segments whose timestamps restart.
+      throw new VideoUnavailableError('the playlist has a discontinuity');
     }
     if (line.startsWith('#EXTINF:')) {
       // `#EXTINF:<duration>[,<title>]`

@@ -36,9 +36,17 @@ describe('parsePlaylist', () => {
     expect(parsePlaylist(playlist, PLAYLIST_URL).segments).toEqual([{ url: `${SEGMENT_BASE}/1.ts`, duration: 5.2 }]);
   });
 
+  it('accepts #EXT-X-DISCONTINUITY-SEQUENCE without a discontinuity', () => {
+    const playlist = recordedPlaylist.replace('#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-DISCONTINUITY-SEQUENCE:0');
+
+    expect(parsePlaylist(playlist, PLAYLIST_URL).segments).toHaveLength(4);
+  });
+
   it.each([
     ['is encrypted (#EXT-X-KEY)', recordedPlaylist.replace('#EXTINF:4.433', '#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:4.433')],
     ['has fMP4 segments (#EXT-X-MAP)', recordedPlaylist.replace('#EXTINF:4.433', '#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4.433')],
+    ['has byte-range segments (#EXT-X-BYTERANGE)', recordedPlaylist.replace('1.ts', '#EXT-X-BYTERANGE:1000@0\n1.ts')],
+    ['has a discontinuity (#EXT-X-DISCONTINUITY)', recordedPlaylist.replace('#EXTINF:2.6', '#EXT-X-DISCONTINUITY\n#EXTINF:2.6')],
     ['is not an HLS playlist', '<html>Not found</html>'],
     ['has no segments', '#EXTM3U\n#EXT-X-ENDLIST\n'],
   ])('rejects a playlist that %s', (_label, playlist) => {

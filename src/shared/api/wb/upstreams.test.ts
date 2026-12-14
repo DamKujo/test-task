@@ -77,21 +77,61 @@ describe('parseUpstreams', () => {
     expect(findPhotoHost(upstreams, article(1))).toBe('basket-01.wbbasket.ru');
   });
 
+  // Each case has a valid Video map, so only the named problem can make it throw.
   it.each([
-    ['not an object', 'oops'],
-    ['no origin group', { recommend: { mediabasket_route_map: [photoMap] } }],
-    ['no photo map', { origin: { videonme_route_map: [videoMap] } }],
-    ['no Video map', { origin: { mediabasket_route_map: [photoMap] } }],
-    ['a photo map that is not a list', { origin: { mediabasket_route_map: photoMap, videonme_route_map: [videoMap] } }],
+    ['not an object', 'oops', /the origin group is missing/],
+    ['no origin group', { recommend: { mediabasket_route_map: [photoMap] } }, /the origin group is missing/],
+    ['no photo map', { origin: { videonme_route_map: [videoMap] } }, /mediabasket_route_map is missing/],
     [
-      'a range host without bounds',
-      { origin: { mediabasket_route_map: [{ method: 'range', hosts: [{ host: 'basket-01.wbbasket.ru' }] }] } },
+      'a photo map that is not a list',
+      { origin: { mediabasket_route_map: photoMap, videonme_route_map: [videoMap] } },
+      /mediabasket_route_map is missing/,
     ],
     [
-      'a range host without a name',
-      { origin: { mediabasket_route_map: [{ method: 'range', hosts: [{ vol_range_from: 0, vol_range_to: 9 }] }] } },
+      'a photo range entry without hosts',
+      { origin: { mediabasket_route_map: [{ method: 'range' }], videonme_route_map: [videoMap] } },
+      /mediabasket_route_map has a range entry without hosts/,
     ],
-  ])('rejects a response with %s', (_label, response) => {
-    expect(() => parseUpstreams(response)).toThrow();
+    [
+      'a photo range host without bounds',
+      {
+        origin: {
+          mediabasket_route_map: [{ method: 'range', hosts: [{ host: 'basket-01.wbbasket.ru' }] }],
+          videonme_route_map: [videoMap],
+        },
+      },
+      /mediabasket_route_map has an invalid host range/,
+    ],
+    [
+      'a photo range host without a name',
+      {
+        origin: {
+          mediabasket_route_map: [{ method: 'range', hosts: [{ vol_range_from: 0, vol_range_to: 9 }] }],
+          videonme_route_map: [videoMap],
+        },
+      },
+      /mediabasket_route_map has an invalid host range/,
+    ],
+  ])('rejects a response with %s', (_label, response, message) => {
+    expect(() => parseUpstreams(response)).toThrow(message);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['not a list', videoMap],
+    ['a range entry without hosts', [{ method: 'range' }]],
+    ['a range host without bounds', [{ method: 'range', hosts: [{ host: 'videonme-basket-01.wbbasket.ru' }] }]],
+    ['a range host without a name', [{ method: 'range', hosts: [{ vol_range_from: 0, vol_range_to: 143 }] }]],
+    [
+      'one invalid host among valid ones',
+      [{ method: 'range', hosts: [...videoMap.hosts, { host: 'videonme-basket-02.wbbasket.ru' }] }],
+    ],
+  ])('keeps Photo lookups working and finds no Video host when the Video map is %s', (_label, brokenVideoMap) => {
+    const upstreams = parseUpstreams({
+      origin: { mediabasket_route_map: [photoMap], videonme_route_map: brokenVideoMap },
+    });
+
+    expect(findPhotoHost(upstreams, article(1))).toBe('basket-01.wbbasket.ru');
+    expect(findVideoHost(upstreams, article(1))).toBeUndefined();
   });
 });

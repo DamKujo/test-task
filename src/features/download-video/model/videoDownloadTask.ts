@@ -5,9 +5,22 @@ import type { ArticleId } from '@/shared/lib/article';
 import type { DownloadTask } from '@/shared/lib/download';
 import { transmuxToMp4 } from '@/shared/lib/mp4';
 
-/** Resolves after the browser has painted, so UI updated just before is visible during blocking work. */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+/** How long to wait for a frame before going on anyway: hidden tabs don't run frames at all. */
+const PAINT_TIMEOUT_MS = 100;
+
+/**
+ * Resolves once the browser has had the chance to paint, so UI updated just before is visible
+ * during blocking work. `requestAnimationFrame` runs right before a paint, and the timeout queued
+ * from it runs after that paint. Hidden tabs pause frames, so a plain timeout settles it there.
+ */
+function afterNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const fallback = setTimeout(resolve, PAINT_TIMEOUT_MS);
+    requestAnimationFrame(() => {
+      clearTimeout(fallback);
+      setTimeout(resolve);
+    });
+  });
 }
 
 /**
@@ -32,7 +45,7 @@ export function videoDownloadTask(queryClient: QueryClient, article: ArticleId):
 
       reportProgress(null);
       // Converting blocks the main thread, so let the striped bar appear first.
-      await nextPaint();
+      await afterNextPaint();
       signal.throwIfAborted();
       return { blob: transmuxToMp4(segmentBytes), fileName: `${article}.mp4` };
     },
