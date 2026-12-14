@@ -1,5 +1,9 @@
 ## Agent skills
 
+## Code safety
+
+Never run destructive git commands (git checkout -- ., git reset --hard, git clean, git stash drop) without asking first. Commit work in progress before risky operations.
+
 ### Issue tracker
 
 Issues are tracked in GitHub Issues (DamKujo/test-task) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
