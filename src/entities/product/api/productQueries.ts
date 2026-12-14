@@ -34,6 +34,7 @@ export function productQuery(article: ArticleId) {
           number: index + 1,
           thumbnailUrl: photoUrl(photoHost, article, 'c246x328', index + 1),
         })),
+        hqPhotoNumbers: data.hqPhotoNumbers,
       };
     },
     staleTime: PRODUCT_STALE_TIME,

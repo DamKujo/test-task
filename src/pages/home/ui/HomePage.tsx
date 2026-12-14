@@ -1,6 +1,6 @@
 import { Container, Stack, Title } from '@mantine/core';
 import { useState } from 'react';
-import type { Product } from '../model/product';
+import type { Product } from '@/entities/product';
 import { ArticleLookupForm } from './ArticleLookupForm';
 import { PhotoModal } from './PhotoModal';
 
