@@ -1,110 +1,110 @@
-const BOX_HEADER_SIZE = 8;
-/** `version` (1 byte) and `flags` (3 bytes) that open every full box. */
-const FULL_BOX_HEADER_SIZE = 4;
+import { type Box, boxesIn, childOf, childrenOf, fieldAt, type FieldOffset, FULL_BOX_HEADER_SIZE, isVersion1 } from './boxes';
+import { trackDurations } from './trackDurations';
+
 const MAX_UINT32 = 0xffffffff;
 
-interface Box {
-  readonly type: string;
-  /** Offset of the payload: right after the size and type. */
-  readonly start: number;
-  readonly end: number;
-}
+// Field offsets after the version and flags (version 0: 32-bit times; version 1: 64-bit times).
+/** `mvhd`, `mdhd`: creation and modification times, then the timescale. */
+const MVHD_MDHD_TIMESCALE: FieldOffset = { v0: 8, v1: 16 };
+/** `mvhd`, `mdhd`: right after the timescale. */
+const MVHD_MDHD_DURATION: FieldOffset = { v0: 12, v1: 20 };
+/** `tkhd`: creation and modification times, then the track ID. */
+const TKHD_TRACK_ID: FieldOffset = { v0: 8, v1: 16 };
+/** `tkhd`: after the track ID and 4 reserved bytes. */
+const TKHD_DURATION: FieldOffset = { v0: 16, v1: 24 };
 
-/** Lists the boxes in `bytes[from, to)`. Stops at the first box whose size doesn't fit. */
-function boxesIn(view: DataView, from: number, to: number): Box[] {
-  const boxes: Box[] = [];
-  let offset = from;
-  while (offset + BOX_HEADER_SIZE <= to) {
-    const size32 = view.getUint32(offset);
-    const type = String.fromCharCode(
-      view.getUint8(offset + 4),
-      view.getUint8(offset + 5),
-      view.getUint8(offset + 6),
-      view.getUint8(offset + 7),
-    );
-    let start = offset + BOX_HEADER_SIZE;
-    let size: number;
-    if (size32 === 0) {
-      // The box runs to the end of its parent.
-      size = to - offset;
-    } else if (size32 === 1) {
-      // A 64-bit `largesize` follows the type.
-      if (start + 8 > to) {
-        break;
-      }
-      size = Number(view.getBigUint64(start));
-      start += 8;
-    } else {
-      size = size32;
-    }
-    if (size < start - offset || offset + size > to) {
-      break;
-    }
-    boxes.push({ type, start, end: offset + size });
-    offset += size;
-  }
-  return boxes;
-}
-
-const childrenOf = (view: DataView, box: Box) => boxesIn(view, box.start, box.end);
+/** `mehd` version 0: size, type, version and flags, then a 32-bit `fragment_duration`. */
+const MEHD_SIZE = 8 + FULL_BOX_HEADER_SIZE + 4;
 
 /**
- * Writes `ticks` into the duration field of a full box, which sits `v0DurationOffset` bytes after
- * the version and flags in a version-0 box and `v1DurationOffset` in a version-1 box. A version-0
- * field has 32 bits, so a duration too long for it is left as is.
+ * Writes `ticks` into a full box's duration field: 64 bits in a version-1 box, 32 in a version-0
+ * box, where a duration too long for the field is left as is.
  */
-function writeDuration(
-  view: DataView,
-  box: Box,
-  v0DurationOffset: number,
-  v1DurationOffset: number,
-  ticks: number,
-): void {
-  if (view.getUint8(box.start) === 1) {
-    view.setBigUint64(box.start + FULL_BOX_HEADER_SIZE + v1DurationOffset, BigInt(ticks));
+function writeDuration(view: DataView, fullBox: Box, field: FieldOffset, ticks: number): void {
+  if (isVersion1(view, fullBox)) {
+    view.setBigUint64(fieldAt(view, fullBox, field), BigInt(ticks));
   } else if (ticks < MAX_UINT32) {
-    view.setUint32(box.start + FULL_BOX_HEADER_SIZE + v0DurationOffset, ticks);
+    view.setUint32(fieldAt(view, fullBox, field), ticks);
   }
 }
 
-/** `mvhd` and `mdhd` share their layout up to the duration: times, then the timescale, then the duration. */
-const timescaleOf = (view: DataView, box: Box) =>
-  view.getUint32(box.start + FULL_BOX_HEADER_SIZE + (view.getUint8(box.start) === 1 ? 16 : 8));
+const timescaleOf = (view: DataView, mvhdOrMdhd: Box) => view.getUint32(fieldAt(view, mvhdOrMdhd, MVHD_MDHD_TIMESCALE));
 
-const toTicks = (seconds: number, timescale: number) => Math.round(seconds * timescale);
+/** A version-0 `mehd` holding the whole movie's length in the movie's timescale. */
+function mehd(movieTicks: number): Uint8Array<ArrayBuffer> {
+  const box = new Uint8Array(MEHD_SIZE);
+  const view = new DataView(box.buffer);
+  view.setUint32(0, MEHD_SIZE);
+  box.set([...'mehd'].map((char) => char.charCodeAt(0)), 4);
+  view.setUint32(8 + FULL_BOX_HEADER_SIZE, movieTicks);
+  return box;
+}
+
+/** Returns `bytes` with `inserted` placed at `at`, growing the size field of every box in `parents` to match. */
+function insertInto(
+  bytes: Uint8Array<ArrayBuffer>,
+  at: number,
+  inserted: Uint8Array<ArrayBuffer>,
+  parents: readonly Box[],
+): Uint8Array<ArrayBuffer> {
+  const grown = new Uint8Array(bytes.byteLength + inserted.byteLength);
+  grown.set(bytes.subarray(0, at));
+  grown.set(inserted, at);
+  grown.set(bytes.subarray(at), at + inserted.byteLength);
+  const view = new DataView(grown.buffer);
+  for (const parent of parents) {
+    view.setUint32(parent.offset, view.getUint32(parent.offset) + inserted.byteLength);
+  }
+  return grown;
+}
 
 /**
- * Returns a copy of an MP4 init segment (`ftyp` + `moov`) with its duration set to `seconds`:
- * in `mvhd` and every track's `tkhd` in the movie's timescale, and in every track's `mdhd` in that
- * track's own timescale. mux.js leaves these "unknown" (`0xffffffff`), which desktop players that
- * trust the headers show as a wrong length. Bytes it can't parse as a `moov` are returned unchanged.
+ * Returns a copy of an MP4 init segment (`ftyp` + `moov`) with the real durations of its tracks,
+ * measured from the samples in `fragments` (`moof` + `mdat`). Each track's `mdhd` gets its length in
+ * the track's own timescale and its `tkhd` in the movie's; `mvhd` gets the longest track, and so does
+ * a new `mvex/mehd`, where players that follow the spec read a fragmented movie's length.
+ * mux.js leaves these "unknown" (`0xffffffff`), which desktop players show as a wrong length.
+ * Tracks with no measured samples keep their headers; bytes without a `moov` are returned unchanged.
  */
-export function patchDuration(initSegment: Uint8Array<ArrayBuffer>, seconds: number): Uint8Array<ArrayBuffer> {
+export function patchDuration(
+  initSegment: Uint8Array<ArrayBuffer>,
+  fragments: readonly Uint8Array<ArrayBuffer>[],
+): Uint8Array<ArrayBuffer> {
   const patched = initSegment.slice();
   const view = new DataView(patched.buffer);
+  const moov = boxesIn(view, 0, patched.byteLength).find((box) => box.type === 'moov');
+  const mvhd = moov && childOf(view, moov, 'mvhd');
+  if (moov === undefined || mvhd === undefined) {
+    return patched;
+  }
+  const measured = trackDurations(fragments);
+  const movieTimescale = timescaleOf(view, mvhd);
+  let movieTicks: number | undefined;
 
-  for (const moov of boxesIn(view, 0, patched.byteLength).filter((box) => box.type === 'moov')) {
-    const moovChildren = childrenOf(view, moov);
-    const mvhd = moovChildren.find((box) => box.type === 'mvhd');
-    if (mvhd === undefined) {
+  for (const trak of childrenOf(view, moov).filter((box) => box.type === 'trak')) {
+    const tkhd = childOf(view, trak, 'tkhd');
+    const mdia = childOf(view, trak, 'mdia');
+    const mdhd = mdia && childOf(view, mdia, 'mdhd');
+    const trackTicks = tkhd && measured.get(view.getUint32(fieldAt(view, tkhd, TKHD_TRACK_ID)));
+    if (tkhd === undefined || mdhd === undefined || trackTicks === undefined) {
       continue;
     }
-    const movieTicks = toTicks(seconds, timescaleOf(view, mvhd));
-    // Version 0: creation (4), modification (4), timescale (4), duration. Version 1: 8, 8, 4, duration.
-    writeDuration(view, mvhd, 12, 20, movieTicks);
-
-    for (const trak of moovChildren.filter((box) => box.type === 'trak')) {
-      const trakChildren = childrenOf(view, trak);
-      for (const tkhd of trakChildren.filter((box) => box.type === 'tkhd')) {
-        // Version 0: creation (4), modification (4), track ID (4), reserved (4), duration. Version 1: 8, 8, 4, 4.
-        writeDuration(view, tkhd, 16, 24, movieTicks);
-      }
-      for (const mdia of trakChildren.filter((box) => box.type === 'mdia')) {
-        for (const mdhd of childrenOf(view, mdia).filter((box) => box.type === 'mdhd')) {
-          writeDuration(view, mdhd, 12, 20, toTicks(seconds, timescaleOf(view, mdhd)));
-        }
-      }
-    }
+    const trackTimescale = timescaleOf(view, mdhd);
+    writeDuration(view, mdhd, MVHD_MDHD_DURATION, trackTicks);
+    const inMovieTicks = Math.round((trackTicks * movieTimescale) / trackTimescale);
+    writeDuration(view, tkhd, TKHD_DURATION, inMovieTicks);
+    movieTicks = Math.max(movieTicks ?? 0, inMovieTicks);
   }
-  return patched;
+  if (movieTicks === undefined) {
+    return patched;
+  }
+  writeDuration(view, mvhd, MVHD_MDHD_DURATION, movieTicks);
+
+  const mvex = childOf(view, moov, 'mvex');
+  if (mvex === undefined || movieTicks >= MAX_UINT32 || childOf(view, mvex, 'mehd') !== undefined) {
+    return patched;
+  }
+  // `mehd` goes first in `mvex`. Fragments address their samples relative to their own `moof`, so
+  // growing the `moov` moves no offset in them.
+  return insertInto(patched, mvex.start, mehd(movieTicks), [moov, mvex]);
 }

@@ -28,13 +28,25 @@ declare module 'mux.js/lib/tools/mp4-inspector' {
   /** One parsed box. Only the fields the tests read are declared; which are set depends on `type`. */
   export interface InspectedBox {
     readonly type: string;
+    /** The whole box in bytes, header included. */
+    readonly size: number;
     readonly boxes?: readonly InspectedBox[];
     /** `mvhd`, `mdhd`. */
     readonly timescale?: number;
     /** `mvhd`, `tkhd`, `mdhd`: the low 32 bits for version 1 boxes. */
     readonly duration?: number;
+    /** `tkhd`, `tfhd`. */
+    readonly trackId?: number;
     /** `hdlr`: `vide` or `soun`. */
     readonly handlerType?: string;
+    /** `tfdt`. */
+    readonly baseMediaDecodeTime?: number;
+    /** `trun`. */
+    readonly samples?: readonly { readonly duration: number }[];
+    /** `trun`. */
+    readonly dataOffset?: number;
+    /** A box the inspector doesn't know, such as `mehd`: its payload after the size and type. */
+    readonly data?: Uint8Array;
   }
 
   /** Parses MP4 bytes into a box tree. */

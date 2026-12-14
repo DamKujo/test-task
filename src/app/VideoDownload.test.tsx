@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { inspect } from 'mux.js/lib/tools/mp4-inspector';
 import upstreamsSample from '../../docs/reference/wb-media/upstreams.sample.json';
 import { App } from './App';
 import {
@@ -13,22 +12,9 @@ import {
   type Route,
 } from './wbFetch.test-utils';
 
-// mux.js is the boundary: this stand-in "remuxes" by prefixing an init segment to the concatenated
-// input, so these tests need no real MPEG-TS. It records the progress bar as it was while converting.
-const transmuxer = vi.hoisted(() => {
-  // The smallest init segment with a duration: a `moov` holding only a version-0 `mvhd`
-  // (timescale 90 kHz) whose duration reads "unknown", as mux.js writes it.
-  const initSegment = new Uint8Array(8 + 108);
-  const view = new DataView(initSegment.buffer);
-  const encoder = new TextEncoder();
-  view.setUint32(0, initSegment.length);
-  initSegment.set(encoder.encode('moov'), 4);
-  view.setUint32(8, 108);
-  initSegment.set(encoder.encode('mvhd'), 12);
-  view.setUint32(16 + 12, 90000); // after version, flags, creation and modification times
-  view.setUint32(16 + 16, 0xffffffff);
-  return { initSegment, progressBarWhileConverting: null as HTMLElement | null };
-});
+// mux.js is the boundary: no recorded MPEG-TS is checked in, so this stand-in "remuxes" by prefixing
+// an init segment to the concatenated input. It records the progress bar as it was while converting.
+const transmuxer = vi.hoisted(() => ({ progressBarWhileConverting: null as HTMLElement | null }));
 vi.mock('mux.js/lib/mp4/transmuxer', () => ({
   Transmuxer: class {
     private readonly listeners: Record<string, ((payload?: unknown) => void)[]> = {};
@@ -43,7 +29,7 @@ vi.mock('mux.js/lib/mp4/transmuxer', () => ({
       transmuxer.progressBarWhileConverting = document
         .querySelector<HTMLElement>('[role="progressbar"]')
         ?.cloneNode() as HTMLElement;
-      const segment = { type: 'combined', initSegment: transmuxer.initSegment, data: new Uint8Array(this.pushed) };
+      const segment = { type: 'combined', initSegment: new Uint8Array([0]), data: new Uint8Array(this.pushed) };
       this.listeners['data']?.forEach((listener) => listener(segment));
       this.listeners['done']?.forEach((listener) => listener());
     }
@@ -143,10 +129,7 @@ async function startVideoDownload(routes: Record<string, Route>) {
 const requestsTo = (fetchMock: ReturnType<typeof stubFetch>, url: string) =>
   requestedUrls(fetchMock).filter((requested) => requested === url).length;
 
-const savedMp4 = async (blob: Blob | undefined) => new Uint8Array((await blob?.arrayBuffer()) ?? []);
-/** The saved MP4 after the stand-in's init segment: the segment bytes the transmuxer was given. */
-const savedSegmentBytes = async (blob: Blob | undefined) =>
-  [...(await savedMp4(blob)).slice(transmuxer.initSegment.length)];
+const savedBytes = async (blob: Blob | undefined) => [...new Uint8Array((await blob?.arrayBuffer()) ?? [])];
 
 beforeAll(() => {
   // jsdom has no object URLs; captureSaves() spies on these.
@@ -210,22 +193,8 @@ describe('Video download', () => {
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.fileName).toBe(`${jeansProductJson.nm_id}.mp4`);
     expect(saves[0]?.blob.type).toBe('video/mp4');
-    expect(await savedSegmentBytes(saves[0]?.blob)).toEqual([1, 1, 2]);
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 1, 1, 2]);
     expect(progressBar(modal)).not.toBeInTheDocument();
-  });
-
-  it("writes the playlist's total length into the MP4", async () => {
-    const { saves } = await startVideoDownload({
-      [`${VIDEO_BASE}/1440p/index.m3u8`]: text('#EXTM3U\n#EXTINF:4.433,\n1.ts\n#EXTINF:2.6,\n2.ts\n#EXT-X-ENDLIST\n'),
-      [`${VIDEO_BASE}/1440p/1.ts`]: bytes(1),
-      [`${VIDEO_BASE}/1440p/2.ts`]: bytes(2),
-    });
-
-    await waitFor(() => expect(saves).toHaveLength(1));
-    // Only the init segment holds boxes; the stand-in's "fragments" are the raw input.
-    const [moov] = inspect((await savedMp4(saves[0]?.blob)).slice(0, transmuxer.initSegment.length));
-    // 7.033 s at 90 kHz.
-    expect(moov?.boxes?.find((box) => box.type === 'mvhd')?.duration).toBe(632_970);
   });
 
   it('falls back from 1440p to 1080p to 720p', async () => {
@@ -237,7 +206,7 @@ describe('Video download', () => {
     });
 
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(await savedSegmentBytes(saves[0]?.blob)).toEqual([7]);
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 7]);
     expect(requestedUrls(fetchMock).filter((url) => url.endsWith('.m3u8'))).toEqual([
       `${VIDEO_BASE}/1440p/index.m3u8`,
       `${VIDEO_BASE}/1080p/index.m3u8`,
@@ -334,7 +303,7 @@ describe('Video download', () => {
     });
 
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(await savedSegmentBytes(saves[0]?.blob)).toEqual([8]);
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 8]);
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1440p/index.m3u8`)).toBe(3);
     expect(requestsTo(fetchMock, `${VIDEO_BASE}/1080p/index.m3u8`)).toBe(1);
   });
@@ -395,7 +364,7 @@ describe('Video download', () => {
     document.dispatchEvent(new Event('visibilitychange'));
 
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(await savedSegmentBytes(saves[0]?.blob)).toEqual([3]);
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 3]);
   });
 
   it('still converts and saves in a hidden tab, where frames never run', async () => {
@@ -415,7 +384,7 @@ describe('Video download', () => {
 
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(requestAnimationFrame).not.toHaveBeenCalled();
-    expect(await savedSegmentBytes(saves[0]?.blob)).toEqual([3]);
+    expect(await savedBytes(saves[0]?.blob)).toEqual([0, 3]);
   });
 
   it('retries a failing segment twice', async () => {

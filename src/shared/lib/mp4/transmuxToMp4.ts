@@ -3,10 +3,10 @@ import { patchDuration } from './patchDuration';
 
 /**
  * Remuxes MPEG-TS segments (H.264, with or without AAC audio) into one fragmented MP4 on the main thread.
- * mux.js marks the duration "unknown", so `durationSeconds`, the total length, is written into the
- * MP4's headers for desktop players; browsers take the length from the fragments either way.
+ * mux.js marks the duration "unknown", so the length measured from the fragments' samples is written
+ * into the MP4's headers for desktop players; browsers take the length from the fragments either way.
  */
-export function transmuxToMp4(segments: readonly Uint8Array[], durationSeconds: number): Blob {
+export function transmuxToMp4(segments: readonly Uint8Array[]): Blob {
   const transmuxer = new Transmuxer({ remux: true });
   let initSegment: Uint8Array<ArrayBuffer> | undefined;
   const fragments: Uint8Array<ArrayBuffer>[] = [];
@@ -28,5 +28,5 @@ export function transmuxToMp4(segments: readonly Uint8Array[], durationSeconds: 
   if (!done || initSegment === undefined) {
     throw new Error('mux.js produced no MP4 from the MPEG-TS segments');
   }
-  return new Blob([patchDuration(initSegment, durationSeconds), ...fragments], { type: 'video/mp4' });
+  return new Blob([patchDuration(initSegment, fragments), ...fragments], { type: 'video/mp4' });
 }
