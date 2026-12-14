@@ -60,7 +60,8 @@ export function videoDownloadTask(queryClient: QueryClient, article: ArticleId):
       // Converting blocks the main thread, so let the striped bar appear first.
       await afterNextPaint();
       signal.throwIfAborted();
-      return { blob: transmuxToMp4(segmentBytes), fileName: `${article}.mp4` };
+      const durationSeconds = segments.reduce((total, segment) => total + segment.duration, 0);
+      return { blob: transmuxToMp4(segmentBytes, durationSeconds), fileName: `${article}.mp4` };
     },
 
     errorMessage(error) {
