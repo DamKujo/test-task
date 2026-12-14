@@ -31,8 +31,7 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
     <Modal
       opened={opened}
       onClose={handleClose}
-      // A Product without Photos is opened only for its Video, so the title names that instead.
-      title={`${hasPhotos ? 'Скачать фото' : 'Скачать видео'}: ${product.name}`}
+      title={`${modalTitle(hasPhotos, product.hasVideo)}: ${product.name}`}
       size="xl"
       styles={{
         // Long Product names wrap instead of being cut off.
@@ -103,4 +102,12 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
       </Stack>
     </Modal>
   );
+}
+
+/** The title names what the Product has. A Product with neither is never opened in the modal. */
+function modalTitle(hasPhotos: boolean, hasVideo: boolean) {
+  if (hasPhotos && hasVideo) {
+    return 'Скачать фото и видео';
+  }
+  return hasPhotos ? 'Скачать фото' : 'Скачать видео';
 }

@@ -29,7 +29,7 @@ describe('Article lookup', () => {
 
     search(text);
 
-    const modal = await screen.findByRole('dialog', { name: 'Скачать фото: Джинсы бананы широкие' });
+    const modal = await screen.findByRole('dialog', { name: 'Скачать фото и видео: Джинсы бананы широкие' });
     const thumbnails = within(modal).getAllByRole('img');
     expect(thumbnails).toHaveLength(20);
     expect(thumbnails[0]).toHaveAttribute(
