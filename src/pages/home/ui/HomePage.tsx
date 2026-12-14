@@ -1,4 +1,4 @@
-import { Container, Stack, Title } from '@mantine/core';
+import { Container, Paper, Stack, Title } from '@mantine/core';
 import { useState } from 'react';
 import type { Product } from '@/entities/product';
 import { ArticleLookupForm } from './ArticleLookupForm';
@@ -21,7 +21,9 @@ export function HomePage() {
     <Container size="sm" py="xl">
       <Stack>
         <Title order={1}>Скачать фото и видео товара WB</Title>
-        <ArticleLookupForm onFound={handleFound} />
+        <Paper bg="white" shadow="md" radius="lg" p="lg">
+          <ArticleLookupForm onFound={handleFound} />
+        </Paper>
       </Stack>
       {product && (
         <PhotoModal key={openingCount} product={product} opened={opened} onClose={() => setOpened(false)} />
