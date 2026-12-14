@@ -11,10 +11,10 @@ export default defineConfig([
     },
   },
   {
-    // Each download (`download-photos`, `download-video` next) is its own feature slice on
+    // Each download (`download-photos`, `download-video`) is its own feature slice on
     // purpose, though the one page is its only consumer: it is a user action with its own model,
     // not part of the page (see README). Other features still get the rule.
-    // `entities/product` has two consumers (`pages/home`, `features/download-photos`), but Steiger
+    // `entities/product` has several consumers (`pages/home`, `features/download-*`), but Steiger
     // ignores references from files with this rule off, so it sees only one and needs it off too.
     files: ['./src/features/download-*/**', './src/entities/product/**'],
     rules: {

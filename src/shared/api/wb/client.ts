@@ -1,8 +1,12 @@
 import type { ArticleId } from '@/shared/lib/article';
 import { withRetries } from '@/shared/lib/retry';
 import { mapCard, type ProductData } from './card';
+import { parsePlaylist, VideoUnavailableError, type VideoPlaylist } from './playlist';
 import { UPSTREAMS_URL, parseUpstreams, type Upstreams } from './upstreams';
-import { cardUrl } from './urls';
+import { cardUrl, videoPlaylistUrl, type VideoQuality } from './urls';
+
+/** Tried in this order; the first playlist that answers 200 is used. */
+const VIDEO_QUALITIES: readonly VideoQuality[] = ['1440p', '1080p', '720p'];
 
 /** No Product has this Article: no photo host serves it, or `card.json` answered 404. */
 export class ProductNotFoundError extends Error {
@@ -42,6 +46,56 @@ export async function fetchProductData(
     throw unexpectedStatus(response);
   }
   return mapCard(await response.json());
+}
+
+/**
+ * The Video's playlist in the best quality that answers 200.
+ *
+ * - A 4xx (or any other non-200 below 500) means "no playlist in this quality": the next quality
+ *   is tried at once.
+ * - A network error or a 5xx may be transient, so it is retried like a segment; if it keeps
+ *   failing, the next quality is tried.
+ *
+ * When no quality answers 200, it is «Видео недоступно» only if every quality answered 4xx. If any
+ * kept failing transiently, the Video may well exist, so that failure is rethrown instead.
+ */
+export async function fetchVideoPlaylist(
+  videoHost: string,
+  article: ArticleId,
+  signal: AbortSignal,
+): Promise<VideoPlaylist> {
+  let transientFailure: { error: unknown } | undefined;
+  for (const quality of VIDEO_QUALITIES) {
+    const url = videoPlaylistUrl(videoHost, article, quality);
+    let text: string | null;
+    try {
+      text = await withRetries(() => fetchPlaylistText(url, signal), signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      transientFailure = { error };
+      continue;
+    }
+    if (text !== null) {
+      // Outside the retries: an unsupported playlist stays unsupported.
+      return parsePlaylist(text, url);
+    }
+  }
+  if (transientFailure) {
+    throw transientFailure.error;
+  }
+  throw new VideoUnavailableError(`no playlist of ${article} was found`);
+}
+
+/** The playlist's text, or `null` when this quality has none. Rejects on a network error or a 5xx. */
+async function fetchPlaylistText(url: string, signal: AbortSignal): Promise<string | null> {
+  const response = await get(url, signal);
+  if (response.status === 200) {
+    return response.text();
+  }
+  if (response.status >= 500) {
+    throw unexpectedStatus(response);
+  }
+  return null;
 }
 
 /**

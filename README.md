@@ -36,9 +36,9 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | `app/`      | Entry point, providers (Mantine, TanStack Query), global styles.         |
 | `pages/`    | Full pages. Currently only `home`. It also holds code only it uses: the Article lookup form and the Photo modal. |
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
-| `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. Each download kind (`download-photos`, later `download-video`) is a separate slice on purpose, though `pages/home` is its only consumer: it is a user action with its own model. Steiger's `insignificant-slice` rule is off for `features/download-*` only. |
+| `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. `features/download-video`: fetching the Video's segments and converting them to an MP4. Each download kind (`download-photos`, `download-video`) is a separate slice on purpose, though `pages/home` is its only consumer: it is a user action with its own model. Steiger's `insignificant-slice` rule is off for `features/download-*` only. |
 | `entities/` | Domain objects. `entities/product`: the Product and Photo model and the CDN queries (`productQuery`, `upstreamsQuery`). |
-| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. `shared/lib/retry` retries a failed request twice, after 300 ms and then 1 s. |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. `shared/lib/retry` retries a failed request twice, after 300 ms and then 1 s. `shared/lib/mp4` remuxes MPEG-TS into MP4 with mux.js. |
 
 `ArticleId` lives in `shared/lib/article` on purpose: `shared/api/wb` needs it, and `shared` can't import from `entities`.
 
@@ -53,4 +53,5 @@ Ideas discussed while designing the app and deliberately left out of the first v
 - **Limit parallel photo downloads** (e.g. at most 6 at a time) to be gentle on the CDN and the browser.
 - **Product summary on the page** (name, first Photo as a thumbnail) before opening the modal.
 - **Web Worker** for video conversion and zipping, if profiling ever shows UI jank.
+- **Stream segments into mux.js** as they arrive (push each one, then only `flush()` when converting) instead of holding every segment until the end. That would cut peak memory from roughly 3–4× the Video size and spread the parsing out over the download.
 - **Geo-CDN hosts** (`recommend` group in upstreams) once their host-selection rule is known.

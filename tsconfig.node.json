@@ -1,8 +1,16 @@
 {
   // Tooling and tests: Vite config, Vitest setup, test files and shared test helpers (*.test-utils.ts).
+  // Hand-written declarations (*.d.ts) are included because tests reach code that relies on them.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["vite.config.ts", "vitest.setup.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.test-utils.ts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.setup.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.test-utils.ts",
+    "src/**/*.d.ts"
+  ]
 }
