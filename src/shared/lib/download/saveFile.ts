@@ -1,3 +1,5 @@
+const REVOKE_DELAY_MS = 10_000;
+
 /** Opens the browser's save dialog (or saves straight away, depending on its settings). */
 export function saveFile(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
@@ -5,6 +7,7 @@ export function saveFile(blob: Blob, fileName: string): void {
   link.href = url;
   link.download = fileName;
   link.click();
-  // Revoke after the click has been handled, so the browser has started reading the Blob.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // Some browsers (historically Firefox and Safari) keep reading the Blob after the click, so a
+  // large ZIP needs the URL to live a while longer.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }

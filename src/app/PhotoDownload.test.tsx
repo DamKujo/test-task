@@ -30,7 +30,11 @@ function heldRoute() {
   let respond: () => void = () => {};
   const route: Route = (init) => {
     signal = init?.signal ?? undefined;
-    return new Promise<Response>((resolve) => (respond = () => resolve(new Response(new Uint8Array([0])))));
+    return new Promise<Response>((resolve, reject) => {
+      respond = () => resolve(new Response(new Uint8Array([0])));
+      // Like a real fetch, an aborted request rejects.
+      signal?.addEventListener('abort', () => reject(signal?.reason), { once: true });
+    });
   };
   return { route, respond: () => respond(), wasAborted: () => signal?.aborted === true };
 }
@@ -173,7 +177,7 @@ describe('Photo ZIP download', () => {
     expect(Object.keys(photoRequest?.[1] ?? {})).toEqual(['signal']);
   });
 
-  it('retries a failing Photo twice before giving up on it', async () => {
+  it('retries a failing Photo twice, after a short backoff, before giving up on it', async () => {
     let photo4Attempts = 0;
     const fetchMock = stubFetch({
       ...jeansRoutes(),
@@ -188,22 +192,32 @@ describe('Photo ZIP download', () => {
 
     fireEvent.click(downloadPhotosButton(modal));
 
-    await waitFor(() => expect(saves).toHaveLength(1));
+    // The retries wait 300 ms and then 1 s.
+    await waitFor(() => expect(saves).toHaveLength(1), { timeout: 3000 });
     expect(Object.keys(await zipEntries(saves[0]!.blob))).toHaveLength(20);
     expect(requestedUrls(fetchMock).filter((url) => url === photoUrl(4))).toHaveLength(3);
   });
 
-  it('names the Photos that keep failing and saves no partial ZIP', async () => {
+  it('names a Photo that keeps failing, aborts the other Photos and saves no partial ZIP', async () => {
+    const photo1 = heldRoute();
     const fetchMock = stubFetch({
       ...jeansRoutes(),
-      ...photoRoutes((photoNumber) => ([7, 16].includes(photoNumber) ? () => new Response(null, { status: 500 }) : undefined)),
+      ...photoRoutes((photoNumber) => {
+        if (photoNumber === 1) {
+          return photo1.route;
+        }
+        return photoNumber === 7 ? () => new Response(null, { status: 500 }) : undefined;
+      }),
     });
     const saves = captureSaves();
     const modal = await openJeansModal();
 
     fireEvent.click(downloadPhotosButton(modal));
 
-    expect(await within(modal).findByRole('alert')).toHaveTextContent('Не удалось скачать фото: 7, 16');
+    expect(await within(modal).findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(
+      'Не удалось скачать фото: 7',
+    );
+    expect(photo1.wasAborted()).toBe(true);
     expect(saves).toHaveLength(0);
     expect(requestedUrls(fetchMock).filter((url) => url === photoUrl(7))).toHaveLength(3);
     expect(within(modal).queryByRole('progressbar')).not.toBeInTheDocument();

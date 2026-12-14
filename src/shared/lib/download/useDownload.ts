@@ -32,7 +32,15 @@ export function useDownload() {
   const [state, setState] = useState<DownloadState>(IDLE);
   const controllerRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  // Clearing the controller too makes a download that has already fetched its file non-current,
+  // so it can neither save the file nor update state after unmount.
+  useEffect(
+    () => () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    },
+    [],
+  );
 
   async function start(task: DownloadTask) {
     if (controllerRef.current) {

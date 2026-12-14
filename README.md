@@ -36,9 +36,9 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | `app/`      | Entry point, providers (Mantine, TanStack Query), global styles.         |
 | `pages/`    | Full pages. Currently only `home`. It also holds code only it uses: the Article lookup form and the Photo modal. |
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
-| `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. |
+| `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. Each download kind (`download-photos`, later `download-video`) is a separate slice on purpose, though `pages/home` is its only consumer: it is a user action with its own model. Steiger's `insignificant-slice` rule is off for `features/download-*` only. |
 | `entities/` | Domain objects. `entities/product`: the Product and Photo model and the CDN queries (`productQuery`, `upstreamsQuery`). |
-| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. `shared/lib/retry` retries a failed request twice, after 300 ms and then 1 s. |
 
 `ArticleId` lives in `shared/lib/article` on purpose: `shared/api/wb` needs it, and `shared` can't import from `entities`.
 

@@ -11,11 +11,12 @@ export default defineConfig([
     },
   },
   {
-    // The app has one page, so every feature (Photo ZIP, Video) has one consumer. They stay
-    // features anyway: each is a user action with its own model, not part of the page (see README).
-    // Steiger ignores references from files with this rule off, so `entities/product`, used by
-    // the page and the features, needs it off too.
-    files: ['./src/features/**', './src/entities/product/**'],
+    // Each download (`download-photos`, `download-video` next) is its own feature slice on
+    // purpose, though the one page is its only consumer: it is a user action with its own model,
+    // not part of the page (see README). Other features still get the rule.
+    // `entities/product` has two consumers (`pages/home`, `features/download-photos`), but Steiger
+    // ignores references from files with this rule off, so it sees only one and needs it off too.
+    files: ['./src/features/download-*/**', './src/entities/product/**'],
     rules: {
       'fsd/insignificant-slice': 'off',
     },

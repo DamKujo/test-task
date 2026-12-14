@@ -12,36 +12,53 @@ export class PhotosFailedError extends Error {
   }
 }
 
-/** Downloads the given Photos into `{article}_photos.zip`: all of them or no file at all. */
+/**
+ * Downloads the given Photos into `{article}_photos.zip`: all of them or no file at all. The first
+ * Photo that fails all its retries aborts the others still in flight.
+ */
 export function photoZipTask(article: ArticleId, photos: readonly Photo[]): DownloadTask {
   return {
     async run({ signal, reportProgress }) {
+      // Aborted by the caller's signal (cancel) or by the first Photo that fails for good.
+      const photosController = new AbortController();
+      const abortPhotos = () => photosController.abort(signal.reason);
+      signal.addEventListener('abort', abortPhotos, { once: true });
+
+      const failedNumbers: number[] = [];
       let fetchedCount = 0;
-      const outcomes = await Promise.all(
-        photos.map(async (photo): Promise<FetchedPhoto | { readonly failedNumber: number }> => {
-          try {
-            const bytes = await fetchBytes(photo.downloadUrl, signal);
-            fetchedCount++;
-            reportProgress(fetchedCount / photos.length);
-            return { number: photo.number, bytes };
-          } catch (error) {
-            // An abort ends the whole download; any other failure is collected for the message.
-            if (signal.aborted) {
-              throw error;
+      try {
+        const fetched = await Promise.all(
+          photos.map(async (photo): Promise<FetchedPhoto | null> => {
+            try {
+              const bytes = await fetchBytes(photo.downloadUrl, photosController.signal);
+              fetchedCount++;
+              reportProgress(fetchedCount / photos.length);
+              return { number: photo.number, bytes };
+            } catch (error) {
+              if (signal.aborted) {
+                throw error;
+              }
+              // Aborted because another Photo failed: that Photo is the one to name.
+              if (!photosController.signal.aborted) {
+                failedNumbers.push(photo.number);
+                photosController.abort();
+              }
+              return null;
             }
-            return { failedNumber: photo.number };
-          }
-        }),
-      );
+          }),
+        );
 
-      const fetched = outcomes.filter((outcome): outcome is FetchedPhoto => 'bytes' in outcome);
-      if (fetched.length < outcomes.length) {
-        const failedNumbers = outcomes.flatMap((outcome) => ('failedNumber' in outcome ? [outcome.failedNumber] : []));
-        throw new PhotosFailedError(failedNumbers);
+        if (failedNumbers.length > 0) {
+          throw new PhotosFailedError(failedNumbers);
+        }
+        const zip = buildPhotoZip(
+          article,
+          fetched.filter((photo) => photo !== null),
+        );
+        return { blob: new Blob([zip], { type: 'application/zip' }), fileName: photoZipFileName(article) };
+      } finally {
+        signal.removeEventListener('abort', abortPhotos);
       }
-
-      const zip = buildPhotoZip(article, fetched);
-      return { blob: new Blob([zip], { type: 'application/zip' }), fileName: photoZipFileName(article) };
     },
 
     errorMessage(error) {
