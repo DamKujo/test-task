@@ -1,6 +1,6 @@
 # WB Media Downloader
 
-[English](README.md) · **Русская версия**
+[English](README.eng.md) · **Русская версия**
 
 Статическое веб-приложение: вводишь артикул Wildberries (или ссылку на товар) и скачиваешь фото товара одним ZIP-архивом, а видео — в MP4. Без бэкенда и без прокси (см. [ADR 0001](docs/adr/0001-product-data-from-cdn-not-wb-api.md)). Термины предметной области — в [GLOSSARY.md](GLOSSARY.md), исходное исследование — в [docs/research/wb-media-download.md](docs/research/wb-media-download.md).
 

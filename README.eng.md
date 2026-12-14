@@ -1,6 +1,6 @@
 # WB Media Downloader
 
-**English** · [Русская версия](README.ru.md)
+**English** · [Русская версия](README.md)
 
 A static web app: enter a Wildberries Article (or a product link) and download that Product's Photos as a ZIP and its Video as an MP4. No backend and no proxy (see [ADR 0001](docs/adr/0001-product-data-from-cdn-not-wb-api.md)). Domain terms are in [GLOSSARY.md](GLOSSARY.md); the original investigation is in [docs/research/wb-media-download.md](docs/research/wb-media-download.md).
 
