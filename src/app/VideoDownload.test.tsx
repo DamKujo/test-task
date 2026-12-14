@@ -160,6 +160,8 @@ describe('Video download button', () => {
 
     const modal = await openModal('150000000');
 
+    // Mantine names the dialog only once its title has mounted, so wait for the name.
+    expect(await screen.findByRole('dialog', { name: 'Скачать фото: Футболка' })).toBe(modal);
     expect(within(modal).getAllByRole('img')).toHaveLength(2);
     expect(within(modal).queryByRole('button', { name: 'Скачать видео' })).not.toBeInTheDocument();
   });

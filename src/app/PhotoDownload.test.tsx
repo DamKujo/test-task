@@ -71,7 +71,7 @@ async function openJeansModal() {
     target: { value: '604174866' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Скачать фото и видео' }));
-  return screen.findByRole('dialog', { name: 'Скачать фото: Джинсы бананы широкие' });
+  return screen.findByRole('dialog', { name: 'Скачать фото и видео: Джинсы бананы широкие' });
 }
 
 const photoCheckbox = (modal: HTMLElement, photoNumber: number) =>
@@ -148,7 +148,7 @@ describe('Photo selection', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'Скачать фото и видео' }));
-    const reopened = await screen.findByRole('dialog', { name: 'Скачать фото: Джинсы бананы широкие' });
+    const reopened = await screen.findByRole('dialog', { name: 'Скачать фото и видео: Джинсы бананы широкие' });
     expect(photoCheckbox(reopened, 5)).toBeChecked();
   });
 });

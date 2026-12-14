@@ -38,7 +38,7 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
 | `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. `features/download-video`: fetching the Video's segments and converting them to an MP4. Each download kind (`download-photos`, `download-video`) is a separate slice on purpose, though `pages/home` is its only consumer: it is a user action with its own model. Steiger's `insignificant-slice` rule is off for `features/download-*` only. |
 | `entities/` | Domain objects. `entities/product`: the Product and Photo model and the CDN queries (`productQuery`, `upstreamsQuery`). |
-| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. `shared/lib/retry` retries a failed request twice, after 300 ms and then 1 s. `shared/lib/mp4` remuxes MPEG-TS into MP4 with mux.js. |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. `shared/lib/retry` retries a failed request twice, after 300 ms and then 1 s. `shared/lib/mp4` remuxes MPEG-TS into MP4 with mux.js and writes the duration measured from the samples into its headers (`mvhd`, `tkhd`, `mdhd`, `mvex/mehd`). |
 
 `ArticleId` lives in `shared/lib/article` on purpose: `shared/api/wb` needs it, and `shared` can't import from `entities`.
 
