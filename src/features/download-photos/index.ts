@@ -1,1 +1,1 @@
-export { photoZipDownload } from './model/photoZipDownload';
+export { photoZipTask } from './model/photoZipTask';

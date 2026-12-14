@@ -43,13 +43,13 @@ export async function fetchProductData(
   return mapCard(await response.json());
 }
 
-const MEDIA_RETRIES = 2;
+const RETRIES = 2;
 
 /**
  * The bytes of a Photo or Video segment. A failed request is retried twice; an aborted one
  * is not retried.
  */
-export async function fetchMedia(url: string, signal: AbortSignal): Promise<Uint8Array> {
+export async function fetchBytes(url: string, signal: AbortSignal): Promise<Uint8Array> {
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await get(url, signal);
@@ -58,7 +58,7 @@ export async function fetchMedia(url: string, signal: AbortSignal): Promise<Uint
       }
       return new Uint8Array(await response.arrayBuffer());
     } catch (error) {
-      if (signal.aborted || attempt >= MEDIA_RETRIES) {
+      if (signal.aborted || attempt >= RETRIES) {
         throw error;
       }
     }

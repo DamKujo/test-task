@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { Photo } from '@/entities/product';
 
+const allNumbers = (photos: readonly Photo[]) => new Set(photos.map((photo) => photo.number));
+
 export type SelectAllState = 'all' | 'some' | 'none';
 
 /** Which Photos are checked. Starts with all of them; remount to start over. */
 export function usePhotoSelection(photos: readonly Photo[]) {
-  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(photos.map((photo) => photo.number)));
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => allNumbers(photos));
 
   const selectAllState: SelectAllState =
     selected.size === 0 ? 'none' : selected.size === photos.length ? 'all' : 'some';
@@ -26,7 +28,7 @@ export function usePhotoSelection(photos: readonly Photo[]) {
     },
     /** Checked or indeterminate clears everything; unchecked selects everything. */
     toggleAll() {
-      setSelected(selectAllState === 'none' ? new Set(photos.map((photo) => photo.number)) : new Set());
+      setSelected(selectAllState === 'none' ? allNumbers(photos) : new Set());
     },
   };
 }

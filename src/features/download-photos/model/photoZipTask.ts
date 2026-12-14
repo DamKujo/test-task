@@ -1,5 +1,5 @@
 import type { Photo } from '@/entities/product';
-import { fetchMedia } from '@/shared/api';
+import { fetchBytes } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
 import type { DownloadTask } from '@/shared/lib/download';
 import { buildPhotoZip, photoZipFileName, type FetchedPhoto } from './photoZip';
@@ -13,14 +13,14 @@ export class PhotosFailedError extends Error {
 }
 
 /** Downloads the given Photos into `{article}_photos.zip`: all of them or no file at all. */
-export function photoZipDownload(article: ArticleId, photos: readonly Photo[]): DownloadTask {
+export function photoZipTask(article: ArticleId, photos: readonly Photo[]): DownloadTask {
   return {
     async run({ signal, reportProgress }) {
       let fetchedCount = 0;
       const outcomes = await Promise.all(
         photos.map(async (photo): Promise<FetchedPhoto | { readonly failedNumber: number }> => {
           try {
-            const bytes = await fetchMedia(photo.downloadUrl, signal);
+            const bytes = await fetchBytes(photo.downloadUrl, signal);
             fetchedCount++;
             reportProgress(fetchedCount / photos.length);
             return { number: photo.number, bytes };
@@ -36,7 +36,8 @@ export function photoZipDownload(article: ArticleId, photos: readonly Photo[]): 
 
       const fetched = outcomes.filter((outcome): outcome is FetchedPhoto => 'bytes' in outcome);
       if (fetched.length < outcomes.length) {
-        throw new PhotosFailedError(outcomes.flatMap((outcome) => ('failedNumber' in outcome ? [outcome.failedNumber] : [])));
+        const failedNumbers = outcomes.flatMap((outcome) => ('failedNumber' in outcome ? [outcome.failedNumber] : []));
+        throw new PhotosFailedError(failedNumbers);
       }
 
       const zip = buildPhotoZip(article, fetched);

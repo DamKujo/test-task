@@ -1,1 +1,1 @@
-export { useDownload, type DownloadControls, type DownloadedFile, type DownloadTask } from './useDownload';
+export { useDownload, type DownloadTask } from './useDownload';

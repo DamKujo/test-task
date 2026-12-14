@@ -1,6 +1,6 @@
 import { Button, Checkbox, Group, Modal, ScrollArea, SimpleGrid, Stack, Text } from '@mantine/core';
 import type { Product } from '@/entities/product';
-import { photoZipDownload } from '@/features/download-photos';
+import { photoZipTask } from '@/features/download-photos';
 import { useDownload } from '@/shared/lib/download';
 import { DownloadProgress } from '@/shared/ui/download-progress';
 import { usePhotoSelection } from '../model/usePhotoSelection';
@@ -39,7 +39,8 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
       }}
     >
       <Stack gap="sm" style={{ minHeight: 0 }}>
-        <Group justify="space-between" wrap="nowrap">
+        {/* Wraps on narrow screens, so the buttons move under «Выбрать все» instead of overflowing. */}
+        <Group justify="space-between" gap="xs">
           <Checkbox
             label="Выбрать все"
             checked={selection.selectAllState === 'all'}
@@ -48,10 +49,10 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
             disabled={locked}
           />
           {/* The download actions, right-aligned. A new download is one more Button here. */}
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs">
             <Button
               disabled={locked || selection.selectAllState === 'none'}
-              onClick={() => download.start(photoZipDownload(product.article, selection.selectedPhotos))}
+              onClick={() => download.start(photoZipTask(product.article, selection.selectedPhotos))}
             >
               Скачать фото
             </Button>
