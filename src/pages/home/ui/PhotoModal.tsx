@@ -1,6 +1,8 @@
 import { Button, Checkbox, Group, Modal, ScrollArea, SimpleGrid, Stack, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Product } from '@/entities/product';
 import { photoZipTask } from '@/features/download-photos';
+import { videoDownloadTask } from '@/features/download-video';
 import { useDownload } from '@/shared/lib/download';
 import { DownloadProgress } from '@/shared/ui/download-progress';
 import { usePhotoSelection } from '../model/usePhotoSelection';
@@ -13,10 +15,12 @@ interface PhotoModalProps {
 }
 
 export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
+  const queryClient = useQueryClient();
   const selection = usePhotoSelection(product.photos);
   const download = useDownload();
   // One download at a time: while it runs, every download control is locked.
   const locked = download.isRunning;
+  const hasPhotos = product.photos.length > 0;
 
   function handleClose() {
     download.cancel();
@@ -41,21 +45,33 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
       <Stack gap="sm" style={{ minHeight: 0 }}>
         {/* Wraps on narrow screens, so the buttons move under «Выбрать все» instead of overflowing. */}
         <Group justify="space-between" gap="xs">
-          <Checkbox
-            label="Выбрать все"
-            checked={selection.selectAllState === 'all'}
-            indeterminate={selection.selectAllState === 'some'}
-            onChange={selection.toggleAll}
-            disabled={locked}
-          />
+          {hasPhotos && (
+            <Checkbox
+              label="Выбрать все"
+              checked={selection.selectAllState === 'all'}
+              indeterminate={selection.selectAllState === 'some'}
+              onChange={selection.toggleAll}
+              disabled={locked}
+            />
+          )}
           {/* The download actions, right-aligned. A new download is one more Button here. */}
-          <Group gap="xs">
-            <Button
-              disabled={locked || selection.selectAllState === 'none'}
-              onClick={() => download.start(photoZipTask(product.article, selection.selectedPhotos))}
-            >
-              Скачать фото
-            </Button>
+          <Group gap="xs" ml="auto">
+            {hasPhotos && (
+              <Button
+                disabled={locked || selection.selectAllState === 'none'}
+                onClick={() => download.start(photoZipTask(product.article, selection.selectedPhotos))}
+              >
+                Скачать фото
+              </Button>
+            )}
+            {product.hasVideo && (
+              <Button
+                disabled={locked}
+                onClick={() => download.start(videoDownloadTask(queryClient, product.article))}
+              >
+                Скачать видео
+              </Button>
+            )}
           </Group>
         </Group>
 
@@ -66,19 +82,23 @@ export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
           </Text>
         )}
 
-        <ScrollArea.Autosize type="auto" offsetScrollbars="y">
-          <SimpleGrid cols={{ base: 2, xs: 3, sm: 4 }} spacing="sm">
-            {product.photos.map((photo) => (
-              <PhotoTile
-                key={photo.number}
-                photo={photo}
-                checked={selection.isSelected(photo.number)}
-                disabled={locked}
-                onToggle={() => selection.toggle(photo.number)}
-              />
-            ))}
-          </SimpleGrid>
-        </ScrollArea.Autosize>
+        {hasPhotos ? (
+          <ScrollArea.Autosize type="auto" offsetScrollbars="y">
+            <SimpleGrid cols={{ base: 2, xs: 3, sm: 4 }} spacing="sm">
+              {product.photos.map((photo) => (
+                <PhotoTile
+                  key={photo.number}
+                  photo={photo}
+                  checked={selection.isSelected(photo.number)}
+                  disabled={locked}
+                  onToggle={() => selection.toggle(photo.number)}
+                />
+              ))}
+            </SimpleGrid>
+          </ScrollArea.Autosize>
+        ) : (
+          <Text c="dimmed">У товара нет фото</Text>
+        )}
       </Stack>
     </Modal>
   );

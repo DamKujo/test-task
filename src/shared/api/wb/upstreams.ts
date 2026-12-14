@@ -1,6 +1,6 @@
 import type { ArticleId } from '@/shared/lib/article';
 import { isRecord } from './isRecord';
-import { photoVol } from './urls';
+import { photoVol, videoVol } from './urls';
 
 interface HostRange {
   readonly from: number;
@@ -12,6 +12,8 @@ interface HostRange {
 export interface Upstreams {
   /** `origin.mediabasket_route_map`: hosts for Photos and `card.json`, keyed by `floor(article / 1e5)`. */
   readonly photoHosts: readonly HostRange[];
+  /** `origin.videonme_route_map`: hosts for Videos, keyed by `article % 144`. */
+  readonly videoHosts: readonly HostRange[];
 }
 
 export const UPSTREAMS_URL = 'https://cdn.wbbasket.ru/api/v3/upstreams';
@@ -52,11 +54,22 @@ export function parseUpstreams(response: unknown): Upstreams {
   if (!isRecord(response) || !isRecord(response['origin'])) {
     throw new Error('upstreams: the origin group is missing');
   }
-  return { photoHosts: parseRangeMap(response['origin'], 'mediabasket_route_map') };
+  return {
+    photoHosts: parseRangeMap(response['origin'], 'mediabasket_route_map'),
+    videoHosts: parseRangeMap(response['origin'], 'videonme_route_map'),
+  };
+}
+
+function findHost(ranges: readonly HostRange[], vol: number): string | undefined {
+  return ranges.find((range) => range.from <= vol && vol <= range.to)?.host;
 }
 
 /** The host serving the Article's Photos and `card.json`, or `undefined` when no range covers it. */
 export function findPhotoHost(upstreams: Upstreams, article: ArticleId): string | undefined {
-  const vol = photoVol(article);
-  return upstreams.photoHosts.find((range) => range.from <= vol && vol <= range.to)?.host;
+  return findHost(upstreams.photoHosts, photoVol(article));
+}
+
+/** The host serving the Article's Video, or `undefined` when no range covers it. */
+export function findVideoHost(upstreams: Upstreams, article: ArticleId): string | undefined {
+  return findHost(upstreams.videoHosts, videoVol(article));
 }

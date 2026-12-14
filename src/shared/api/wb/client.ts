@@ -1,8 +1,12 @@
 import type { ArticleId } from '@/shared/lib/article';
 import { withRetries } from '@/shared/lib/retry';
 import { mapCard, type ProductData } from './card';
+import { parsePlaylist, VideoUnavailableError, type VideoPlaylist } from './playlist';
 import { UPSTREAMS_URL, parseUpstreams, type Upstreams } from './upstreams';
-import { cardUrl } from './urls';
+import { cardUrl, videoPlaylistUrl, type VideoQuality } from './urls';
+
+/** Tried in this order; the first playlist that answers 200 is used. */
+const VIDEO_QUALITIES: readonly VideoQuality[] = ['1440p', '1080p', '720p'];
 
 /** No Product has this Article: no photo host serves it, or `card.json` answered 404. */
 export class ProductNotFoundError extends Error {
@@ -42,6 +46,22 @@ export async function fetchProductData(
     throw unexpectedStatus(response);
   }
   return mapCard(await response.json());
+}
+
+/** The Video's playlist in the best quality that answers 200. */
+export async function fetchVideoPlaylist(
+  videoHost: string,
+  article: ArticleId,
+  signal?: AbortSignal,
+): Promise<VideoPlaylist> {
+  for (const quality of VIDEO_QUALITIES) {
+    const url = videoPlaylistUrl(videoHost, article, quality);
+    const response = await get(url, signal);
+    if (response.status === 200) {
+      return parsePlaylist(await response.text(), url);
+    }
+  }
+  throw new VideoUnavailableError(`no playlist of ${article} answered 200`);
 }
 
 /**

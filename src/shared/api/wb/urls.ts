@@ -24,3 +24,20 @@ export function cardUrl(photoHost: string, article: ArticleId): string {
 export function photoUrl(photoHost: string, article: ArticleId, size: PhotoSize, photoNumber: number): string {
   return `${productBaseUrl(photoHost, article)}/images/${size}/${photoNumber}.webp`;
 }
+
+/** Video playlist folders; the folder name is not the real resolution. */
+export type VideoQuality = '1440p' | '1080p' | '720p';
+
+/** The vol of an Article in the Video layout; it also picks the Video host. */
+export function videoVol(article: ArticleId): number {
+  return article % 144;
+}
+
+function videoPart(article: ArticleId): number {
+  return Math.floor(article / 1e4);
+}
+
+/** The HLS media playlist of a Video; its segments are relative to it. */
+export function videoPlaylistUrl(videoHost: string, article: ArticleId, quality: VideoQuality): string {
+  return `https://${videoHost}/vol${videoVol(article)}/part${videoPart(article)}/${article}/hls/${quality}/index.m3u8`;
+}

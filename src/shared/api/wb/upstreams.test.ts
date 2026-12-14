@@ -1,6 +1,6 @@
 import upstreamsSample from '../../../../docs/reference/wb-media/upstreams.sample.json';
 import type { ArticleId } from '@/shared/lib/article';
-import { findPhotoHost, parseUpstreams } from './upstreams';
+import { findPhotoHost, findVideoHost, parseUpstreams } from './upstreams';
 
 const article = (value: number) => value as ArticleId;
 
@@ -30,14 +30,35 @@ describe('findPhotoHost with the recorded upstreams', () => {
   });
 });
 
+describe('findVideoHost with the recorded upstreams', () => {
+  const upstreams = parseUpstreams(upstreamsSample);
+
+  it('finds the Video host of 604174866 by article % 144', () => {
+    // 604174866 % 144 = 114; videonme-basket-10 serves vol 108–119.
+    expect(findVideoHost(upstreams, article(604174866))).toBe('videonme-basket-10.wbbasket.ru');
+  });
+
+  it('finds Video hosts on both sides of a vol boundary and at both ends', () => {
+    expect(findVideoHost(upstreams, article(144))).toBe('videonme-basket-01.wbbasket.ru');
+    expect(findVideoHost(upstreams, article(11))).toBe('videonme-basket-01.wbbasket.ru');
+    expect(findVideoHost(upstreams, article(12))).toBe('videonme-basket-02.wbbasket.ru');
+    expect(findVideoHost(upstreams, article(143))).toBe('videonme-basket-12.wbbasket.ru');
+  });
+});
+
 describe('parseUpstreams', () => {
   const photoMap = { method: 'range', hosts: [{ vol_range_from: 0, vol_range_to: 9, host: 'basket-01.wbbasket.ru' }] };
+  const videoMap = {
+    method: 'range',
+    hosts: [{ vol_range_from: 0, vol_range_to: 143, host: 'videonme-basket-01.wbbasket.ru' }],
+  };
 
   it('ignores maps the app does not use, even when they have no ranges', () => {
     const upstreams = parseUpstreams({
       recommend: { mediabasket_route_map: [{ method: 'mod', hosts: [{ host: 'geo' }] }] },
       origin: {
         mediabasket_route_map: [photoMap],
+        videonme_route_map: [videoMap],
         content_uuid_route_map: [{ method: 'uuid', hosts: [{ shard_name: 'a', host: 'b' }] }],
       },
     });
@@ -47,7 +68,10 @@ describe('parseUpstreams', () => {
 
   it('skips entries of the photo map that are not ranges', () => {
     const upstreams = parseUpstreams({
-      origin: { mediabasket_route_map: [{ method: 'mod', hosts: [{ host: 'geo' }] }, photoMap] },
+      origin: {
+        mediabasket_route_map: [{ method: 'mod', hosts: [{ host: 'geo' }] }, photoMap],
+        videonme_route_map: [videoMap],
+      },
     });
 
     expect(findPhotoHost(upstreams, article(1))).toBe('basket-01.wbbasket.ru');
@@ -56,8 +80,9 @@ describe('parseUpstreams', () => {
   it.each([
     ['not an object', 'oops'],
     ['no origin group', { recommend: { mediabasket_route_map: [photoMap] } }],
-    ['no photo map', { origin: { videonme_route_map: [photoMap] } }],
-    ['a photo map that is not a list', { origin: { mediabasket_route_map: photoMap } }],
+    ['no photo map', { origin: { videonme_route_map: [videoMap] } }],
+    ['no Video map', { origin: { mediabasket_route_map: [photoMap] } }],
+    ['a photo map that is not a list', { origin: { mediabasket_route_map: photoMap, videonme_route_map: [videoMap] } }],
     [
       'a range host without bounds',
       { origin: { mediabasket_route_map: [{ method: 'range', hosts: [{ host: 'basket-01.wbbasket.ru' }] }] } },
