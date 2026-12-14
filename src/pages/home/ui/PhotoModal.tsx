@@ -1,5 +1,5 @@
 import { Image, Modal, SimpleGrid } from '@mantine/core';
-import type { Product } from '../model/product';
+import type { Product } from '@/entities/product';
 
 interface PhotoModalProps {
   product: Product;

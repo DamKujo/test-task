@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { productQuery } from '../api/productQueries';
-import type { Product } from './product';
+import { productQuery, type Product } from '@/entities/product';
 import { ProductNotFoundError } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
 

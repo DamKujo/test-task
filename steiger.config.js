@@ -10,4 +10,12 @@ export default defineConfig([
       'fsd/segments-by-purpose': 'off',
     },
   },
+  {
+    // TEMPORARY: `entities/product` has one consumer (`pages/home`) until #5 and #6 add the
+    // download features that use it. Remove this override when they land.
+    files: ['./src/entities/product/**'],
+    rules: {
+      'fsd/insignificant-slice': 'off',
+    },
+  },
 ]);

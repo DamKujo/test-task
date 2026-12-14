@@ -34,10 +34,10 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | Layer       | Holds                                                                    |
 | ----------- | ------------------------------------------------------------------------ |
 | `app/`      | Entry point, providers (Mantine, TanStack Query), global styles.         |
-| `pages/`    | Full pages. Currently only `home`. It also holds code only it uses: the Article lookup form, the Photo modal and, for now, the Product model and queries. |
+| `pages/`    | Full pages. Currently only `home`. It also holds code only it uses: the Article lookup form and the Photo modal. |
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
 | `features/` | User actions reused across pages, e.g. downloading Photos or the Video.  |
-| `entities/` | Domain objects. Product and Photo move here (`entities/product`) in #5.  |
+| `entities/` | Domain objects. `entities/product`: the Product and Photo model and the CDN queries (`productQuery`, `upstreamsQuery`). |
 | `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). |
 
 `ArticleId` lives in `shared/lib/article` on purpose: `shared/api/wb` needs it, and `shared` can't import from `entities`.

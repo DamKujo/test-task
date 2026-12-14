@@ -1,6 +1,6 @@
 import { Button, Group, TextInput } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
-import type { Product } from '../model/product';
+import type { Product } from '@/entities/product';
 import { parseArticle } from '@/shared/lib/article';
 import { lookupErrorMessage, useProductLookup } from '../model/useProductLookup';
 
