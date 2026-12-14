@@ -11,9 +11,11 @@ export default defineConfig([
     },
   },
   {
-    // TEMPORARY: `entities/product` has one consumer (`pages/home`) until #5 and #6 add the
-    // download features that use it. Remove this override when they land.
-    files: ['./src/entities/product/**'],
+    // The app has one page, so every feature (Photo ZIP, Video) has one consumer. They stay
+    // features anyway: each is a user action with its own model, not part of the page (see README).
+    // Steiger ignores references from files with this rule off, so `entities/product`, used by
+    // the page and the features, needs it off too.
+    files: ['./src/features/**', './src/entities/product/**'],
     rules: {
       'fsd/insignificant-slice': 'off',
     },

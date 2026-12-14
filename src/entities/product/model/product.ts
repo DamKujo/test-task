@@ -4,13 +4,13 @@ export interface Photo {
   /** WB's 1-based Photo number. */
   readonly number: number;
   readonly thumbnailUrl: string;
+  /** The full-size Photo for the ZIP: `hq` when WB has it, otherwise `big`. */
+  readonly downloadUrl: string;
 }
 
 export interface Product {
   readonly article: ArticleId;
   readonly name: string;
   readonly photos: readonly Photo[];
-  /** Photo numbers that also come in the `hq` size; the others only go up to `big`. */
-  readonly hqPhotoNumbers: readonly number[];
   readonly hasVideo: boolean;
 }

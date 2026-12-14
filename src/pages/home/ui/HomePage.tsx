@@ -8,10 +8,13 @@ export function HomePage() {
   // The last found Product stays rendered while the modal plays its closing transition.
   const [product, setProduct] = useState<Product | null>(null);
   const [opened, setOpened] = useState(false);
+  // A new key per opening remounts the modal, so selections never carry over.
+  const [openingCount, setOpeningCount] = useState(0);
 
   function handleFound(found: Product) {
     setProduct(found);
     setOpened(true);
+    setOpeningCount((count) => count + 1);
   }
 
   return (
@@ -20,7 +23,9 @@ export function HomePage() {
         <Title order={1}>Скачать фото и видео товара WB</Title>
         <ArticleLookupForm onFound={handleFound} />
       </Stack>
-      {product && <PhotoModal product={product} opened={opened} onClose={() => setOpened(false)} />}
+      {product && (
+        <PhotoModal key={openingCount} product={product} opened={opened} onClose={() => setOpened(false)} />
+      )}
     </Container>
   );
 }

@@ -23,7 +23,7 @@ npm install
 | `npm run lint`      | Oxlint (no explicit `any`) and Steiger (FSD layer rules).    |
 | `npm test`          | Run the Vitest suite once (`npm run test:watch` to watch).   |
 
-Type-checking uses two configs. `tsconfig.app.json` covers `src/` with browser types only, so using `process` or `describe` there is a type error. `tsconfig.node.json` covers `vite.config.ts`, `vitest.setup.ts` and `*.test.tsx`.
+Type-checking uses two configs. `tsconfig.app.json` covers `src/` with browser types only, so using `process` or `describe` there is a type error. `tsconfig.node.json` covers `vite.config.ts`, `vitest.setup.ts`, the tests and shared test helpers (`*.test-utils.ts`).
 
 The bundle uses relative asset URLs, so `dist/` works from any static host and any sub-path, with no special headers and no proxy.
 
@@ -36,9 +36,9 @@ The code follows [Feature-Sliced Design](https://feature-sliced.design/). Layers
 | `app/`      | Entry point, providers (Mantine, TanStack Query), global styles.         |
 | `pages/`    | Full pages. Currently only `home`. It also holds code only it uses: the Article lookup form and the Photo modal. |
 | `widgets/`  | Large self-contained UI blocks composed from features and entities.      |
-| `features/` | User actions reused across pages, e.g. downloading Photos or the Video.  |
+| `features/` | User actions. `features/download-photos`: fetching the selected Photos into the ZIP. |
 | `entities/` | Domain objects. `entities/product`: the Product and Photo model and the CDN queries (`productQuery`, `upstreamsQuery`). |
-| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). |
+| `shared/`   | Domain-agnostic code: UI kit, API clients (WB goes in `shared/api/wb`). `shared/lib/download` runs one download at a time (progress, cancel, save); every download feature hands it a `DownloadTask`. |
 
 `ArticleId` lives in `shared/lib/article` on purpose: `shared/api/wb` needs it, and `shared` can't import from `entities`.
 
