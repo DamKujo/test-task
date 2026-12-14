@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { fetchProductData, fetchUpstreams, findPhotoHost, photoUrl, ProductNotFoundError } from '@/shared/api';
 import type { ArticleId } from '@/shared/lib/article';
+import { photoDownloadSize } from '../model/photoDownloadSize';
 import type { Product } from '../model/product';
 
 const PRODUCT_STALE_TIME = 5 * 60_000;
@@ -30,11 +31,14 @@ export function productQuery(article: ArticleId) {
         article,
         name: data.name,
         hasVideo: data.hasVideo,
-        photos: Array.from({ length: data.photoCount }, (_, index) => ({
-          number: index + 1,
-          thumbnailUrl: photoUrl(photoHost, article, 'c246x328', index + 1),
-        })),
-        hqPhotoNumbers: data.hqPhotoNumbers,
+        photos: Array.from({ length: data.photoCount }, (_, index) => {
+          const number = index + 1;
+          return {
+            number,
+            thumbnailUrl: photoUrl(photoHost, article, 'c246x328', number),
+            downloadUrl: photoUrl(photoHost, article, photoDownloadSize(number, data.hqPhotoNumbers), number),
+          };
+        }),
       };
     },
     staleTime: PRODUCT_STALE_TIME,

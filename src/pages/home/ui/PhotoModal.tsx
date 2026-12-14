@@ -1,5 +1,10 @@
-import { Image, Modal, SimpleGrid } from '@mantine/core';
+import { Button, Checkbox, Group, Modal, ScrollArea, SimpleGrid, Stack, Text } from '@mantine/core';
 import type { Product } from '@/entities/product';
+import { photoZipTask } from '@/features/download-photos';
+import { useDownload } from '@/shared/lib/download';
+import { DownloadProgress } from '@/shared/ui/download-progress';
+import { usePhotoSelection } from '../model/usePhotoSelection';
+import { PhotoTile } from './PhotoTile';
 
 interface PhotoModalProps {
   product: Product;
@@ -8,27 +13,73 @@ interface PhotoModalProps {
 }
 
 export function PhotoModal({ product, opened, onClose }: PhotoModalProps) {
+  const selection = usePhotoSelection(product.photos);
+  const download = useDownload();
+  // One download at a time: while it runs, every download control is locked.
+  const locked = download.isRunning;
+
+  function handleClose() {
+    download.cancel();
+    onClose();
+  }
+
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={handleClose}
       title={`Скачать фото: ${product.name}`}
       size="xl"
-      // Long Product names wrap instead of being cut off.
-      styles={{ title: { overflowWrap: 'anywhere' } }}
+      styles={{
+        // Long Product names wrap instead of being cut off.
+        title: { overflowWrap: 'anywhere' },
+        // The content and body are flex columns capped at the viewport height, so only the
+        // grid's ScrollArea scrolls and the action row above it stays in view.
+        content: { display: 'flex', flexDirection: 'column' },
+        body: { display: 'flex', flexDirection: 'column', minHeight: 0 },
+      }}
     >
-      <SimpleGrid cols={{ base: 2, xs: 3, sm: 4 }} spacing="sm">
-        {product.photos.map((photo) => (
-          <Image
-            key={photo.number}
-            src={photo.thumbnailUrl}
-            alt={`Фото ${photo.number}`}
-            radius="sm"
-            loading="lazy"
-            style={{ aspectRatio: '246 / 328' }}
+      <Stack gap="sm" style={{ minHeight: 0 }}>
+        {/* Wraps on narrow screens, so the buttons move under «Выбрать все» instead of overflowing. */}
+        <Group justify="space-between" gap="xs">
+          <Checkbox
+            label="Выбрать все"
+            checked={selection.selectAllState === 'all'}
+            indeterminate={selection.selectAllState === 'some'}
+            onChange={selection.toggleAll}
+            disabled={locked}
           />
-        ))}
-      </SimpleGrid>
+          {/* The download actions, right-aligned. A new download is one more Button here. */}
+          <Group gap="xs">
+            <Button
+              disabled={locked || selection.selectAllState === 'none'}
+              onClick={() => download.start(photoZipTask(product.article, selection.selectedPhotos))}
+            >
+              Скачать фото
+            </Button>
+          </Group>
+        </Group>
+
+        {download.isRunning && <DownloadProgress progress={download.progress} onCancel={download.cancel} />}
+        {download.error && (
+          <Text c="red" size="sm" role="alert">
+            {download.error}
+          </Text>
+        )}
+
+        <ScrollArea.Autosize type="auto" offsetScrollbars="y">
+          <SimpleGrid cols={{ base: 2, xs: 3, sm: 4 }} spacing="sm">
+            {product.photos.map((photo) => (
+              <PhotoTile
+                key={photo.number}
+                photo={photo}
+                checked={selection.isSelected(photo.number)}
+                disabled={locked}
+                onToggle={() => selection.toggle(photo.number)}
+              />
+            ))}
+          </SimpleGrid>
+        </ScrollArea.Autosize>
+      </Stack>
     </Modal>
   );
 }

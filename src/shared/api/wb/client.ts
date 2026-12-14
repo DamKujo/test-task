@@ -1,4 +1,5 @@
 import type { ArticleId } from '@/shared/lib/article';
+import { withRetries } from '@/shared/lib/retry';
 import { mapCard, type ProductData } from './card';
 import { UPSTREAMS_URL, parseUpstreams, type Upstreams } from './upstreams';
 import { cardUrl } from './urls';
@@ -41,4 +42,18 @@ export async function fetchProductData(
     throw unexpectedStatus(response);
   }
   return mapCard(await response.json());
+}
+
+/**
+ * The bytes of a Photo or Video segment. A failed request is retried twice, after a short
+ * backoff; an aborted one is not retried.
+ */
+export function fetchBytes(url: string, signal: AbortSignal): Promise<Uint8Array> {
+  return withRetries(async () => {
+    const response = await get(url, signal);
+    if (!response.ok) {
+      throw unexpectedStatus(response);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }, signal);
 }

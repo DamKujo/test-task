@@ -1,37 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import upstreamsSample from '../../docs/reference/wb-media/upstreams.sample.json';
 import { App } from './App';
-
-const UPSTREAMS_URL = 'https://cdn.wbbasket.ru/api/v3/upstreams';
-const PRODUCT_DATA_URL = 'https://basket-30.wbbasket.ru/vol6041/part604174/604174866/info/ru/card.json';
-
-// Trimmed from the recorded Product data of 604174866 (docs/research/wb-media-download.md, Q2).
-const jeansProductJson = {
-  nm_id: 604174866,
-  imt_name: 'Джинсы бананы широкие',
-  media: {
-    has_video: true,
-    photo_count: 20,
-    best_qualities_photos: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20],
-  },
-};
-
-type Route = () => Response | Promise<Response>;
-
-const json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status });
-
-function stubFetch(routes: Record<string, Route>) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const route = routes[url];
-    if (!route) {
-      throw new TypeError(`Failed to fetch ${url}`);
-    }
-    return route();
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
+import { jeansProductJson, json, PRODUCT_DATA_URL, stubFetch, UPSTREAMS_URL, type Route } from './wbFetch.test-utils';
 
 const productDataRequests = (fetchMock: ReturnType<typeof stubFetch>) =>
   fetchMock.mock.calls.filter(([input]) => String(input) === PRODUCT_DATA_URL).length;
